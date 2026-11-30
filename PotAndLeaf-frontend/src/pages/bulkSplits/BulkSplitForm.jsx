@@ -39,7 +39,7 @@ export default function BulkSplitForm() {
   const [saving, setSaving] = useState(false);
   const { submit, release, locked } = useSubmitLock(saving);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error: loadError } = useQuery({
     queryKey: ['bulk-split-form-data', targetCompanyId],
     enabled: Boolean(targetCompanyId),
     queryFn: () => api.get('/bulk-splits/form-data', companyRequest()).then((r) => r.data.data),
@@ -294,6 +294,13 @@ export default function BulkSplitForm() {
           <ArrowLeftIcon className="size-4" /> Back
         </Button>
       </div>
+
+      {isError && (
+        <div className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">
+          Could not load the products and batches: {loadError?.response?.data?.message ?? loadError?.message ?? 'server error'}
+          <span className="mt-1 block text-xs">If the app was just updated, run <code>php artisan migrate</code> on the server and reload.</span>
+        </div>
+      )}
 
       {errors._ && (
         <div className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">{errors._[0]}</div>
