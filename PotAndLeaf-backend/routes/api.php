@@ -331,6 +331,7 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
         Route::delete('purchase-orders/{purchaseOrder}', [PurchaseOrderController::class, 'destroy']);
 
         // Product master data (categories / brands / units)
+        Route::get('masters/categories/{id}', [MasterDataController::class, 'showCategory']);
         Route::get('masters/{type}', [MasterDataController::class, 'index'])->whereIn('type', ['categories', 'brands', 'units']);
         Route::post('masters/{type}', [MasterDataController::class, 'store'])->whereIn('type', ['categories', 'brands', 'units']);
         Route::put('masters/{type}/{id}', [MasterDataController::class, 'update'])->whereIn('type', ['categories', 'brands', 'units']);

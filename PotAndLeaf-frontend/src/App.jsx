@@ -16,6 +16,7 @@ const SupplierDetail = lazy(() => import('./pages/suppliers/SupplierDetail'));
 const ProductsList = lazy(() => import('./pages/products/ProductsList'));
 const ProductForm = lazy(() => import('./pages/products/ProductForm'));
 const ProductDetail = lazy(() => import('./pages/products/ProductDetail'));
+const CategoryDetail = lazy(() => import('./pages/masters/CategoryDetail'));
 const CompaniesList = lazy(() => import('./pages/companies/CompaniesList'));
 const CompanyDetail = lazy(() => import('./pages/companies/CompanyDetail'));
 const UsersList = lazy(() => import('./pages/users/UsersList'));
@@ -133,6 +134,7 @@ export default function App() {
             <Route path="users" element={<PermissionRoute permission="users.view"><UsersList /></PermissionRoute>} />
             <Route path="users/:id" element={<PermissionRoute permission="users.view"><UserDetail /></PermissionRoute>} />
             <Route path="roles" element={<PermissionRoute permission="roles.view"><RolesList /></PermissionRoute>} />
+            <Route path="masters/categories/:id" element={<PermissionRoute anyOf={['categories.view', 'subcategories.view']}><CategoryDetail /></PermissionRoute>} />
             <Route path="masters" element={<PermissionRoute anyOf={['categories.view', 'subcategories.view', 'units.view']}><MastersPage /></PermissionRoute>} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="help" element={<HelpPage />} />

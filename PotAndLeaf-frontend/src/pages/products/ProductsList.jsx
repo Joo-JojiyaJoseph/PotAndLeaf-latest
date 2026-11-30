@@ -53,6 +53,7 @@ export default function ProductsList() {
   const loc = useLocationFilter();
   const [status, setStatus] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [subId, setSubId] = useState('');
   const [lowOnly, setLowOnly] = useState(false);
 
   const { data: formData } = useQuery({
@@ -76,7 +77,7 @@ export default function ProductsList() {
   })();
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['products', activeCompany?.id, filterCompanyId, debounced, page, status, categoryId, lowOnly, perPage, loc.locationId],
+    queryKey: ['products', activeCompany?.id, filterCompanyId, debounced, page, status, categoryId, subId, lowOnly, perPage, loc.locationId],
     queryFn: () => api.get('/products', {
       params: {
         ...companyParams,
@@ -85,7 +86,7 @@ export default function ProductsList() {
         per_page: perPage,
         page,
         status: status || undefined,
-        category_id: categoryId || undefined,
+        category_id: subId || categoryId || undefined,
         low_only: lowOnly ? 1 : undefined,
       },
     }).then((r) => r.data),
@@ -136,7 +137,7 @@ export default function ProductsList() {
         <div className="flex flex-wrap items-center gap-2">
             <Filter />
           <ImportExportButtons entity="products" title="Import products from a spreadsheet" columns={PRODUCT_COLUMNS} exportColumns={productExport} dropdowns={importDropdowns}
-            exportParams={{ ...companyParams, search: debounced || undefined, status: status || undefined, category_id: categoryId || undefined, low_only: lowOnly ? 1 : undefined }}
+            exportParams={{ ...companyParams, search: debounced || undefined, status: status || undefined, category_id: subId || categoryId || undefined, low_only: lowOnly ? 1 : undefined }}
             canImport={can('products.create')} onDone={() => queryClient.invalidateQueries({ queryKey: ['products'] })} />
           {can('products.create') && (
             <>
@@ -157,12 +158,18 @@ export default function ProductsList() {
         </form>
         <Select
           value={categoryId}
-          onChange={(e) => { setCategoryId(e.target.value); setPage(1); }}
+          onChange={(e) => { setCategoryId(e.target.value); setSubId(''); setPage(1); }}
           className={selectCls}
         >
           <option value="">All categories</option>
-          {(formData?.categories ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {(formData?.categories ?? []).filter((c) => !c.parent_id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
+        {categoryId && (formData?.categories ?? []).some((c) => c.parent_id === categoryId) && (
+          <Select value={subId} onChange={(e) => { setSubId(e.target.value); setPage(1); }} className={selectCls}>
+            <option value="">All subcategories</option>
+            {(formData?.categories ?? []).filter((c) => c.parent_id === categoryId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+        )}
         <Select
           value={status}
           onChange={(e) => { setStatus(e.target.value); setPage(1); }}

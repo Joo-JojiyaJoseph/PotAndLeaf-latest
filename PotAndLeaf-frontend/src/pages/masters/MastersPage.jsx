@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlusIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { Link } from 'react-router-dom';
+import { PlusIcon, PencilSquareIcon, TrashIcon, EyeIcon } from '@heroicons/react/24/outline';
 import api, { withCompany } from '../../lib/api';
 import { defaultCreateCompanyId } from '../../lib/recordCompany';
 import { useAuth } from '../../context/AuthContext';
@@ -23,7 +24,7 @@ const selectCls = 'h-10 w-full rounded-xl border border-line bg-surface px-3 tex
 function MasterModal({ open, onClose, tab, editing, filterCompanyId, companyParams }) {
   const queryClient = useQueryClient();
   const { isSuperAdmin, companies, companyId } = useAuth();
-  const [form, setForm] = useState({ name: '', short_name: '', description: '', parent_id: '', status: 'active', care_guide_en: '', care_guide_ml: '' });
+  const [form, setForm] = useState({ name: '', short_name: '', description: '', parent_id: '', status: 'active', care_guide: '' });
   const [formCompanyId, setFormCompanyId] = useState('');
   const [errors, setErrors] = useState({});
   const [applied, setApplied] = useState(null);
@@ -44,8 +45,8 @@ function MasterModal({ open, onClose, tab, editing, filterCompanyId, companyPara
       const payload = { name: form.name.trim(), description: form.description || null, status: form.status };
       if (tab.hasShort) payload.short_name = form.short_name || null;
       if (tab.type === 'categories') {
-        payload.care_guide_en = form.care_guide_en?.trim() || null;
-        payload.care_guide_ml = form.care_guide_ml?.trim() || null;
+        payload.care_guide_en = form.care_guide?.trim() || null; // one box, English and/or Malayalam
+        payload.care_guide_ml = null;
         payload.parent_id = tab.mode === 'child' ? (form.parent_id || null) : null;
       }
       if (isSuperAdmin && editing?.id && formCompanyId && String(formCompanyId) !== String(editing.company_id)) {
@@ -68,8 +69,8 @@ function MasterModal({ open, onClose, tab, editing, filterCompanyId, companyPara
   const key = editing?.id ?? 'new';
   if (open && applied !== key) {
     setForm(editing
-      ? { name: editing.name ?? '', short_name: editing.short_name ?? '', description: editing.description ?? '', parent_id: editing.parent_id ?? '', status: editing.status ?? 'active', care_guide_en: editing.care_guide_en ?? '', care_guide_ml: editing.care_guide_ml ?? '' }
-      : { name: '', short_name: '', description: '', parent_id: '', status: 'active', care_guide_en: '', care_guide_ml: '' });
+      ? { name: editing.name ?? '', short_name: editing.short_name ?? '', description: editing.description ?? '', parent_id: editing.parent_id ?? '', status: editing.status ?? 'active', care_guide: [editing.care_guide_ml, editing.care_guide_en].filter(Boolean).join('\n\n') }
+      : { name: '', short_name: '', description: '', parent_id: '', status: 'active', care_guide: '' });
     setFormCompanyId(editing?.company_id ?? defaultCreateCompanyId({ filterCompanyId, companyId }));
     setApplied(key);
     setErrors({});
@@ -163,15 +164,10 @@ function MasterModal({ open, onClose, tab, editing, filterCompanyId, companyPara
             {tab.type === 'categories' && (
               <>
                 <div className="sm:col-span-2">
-                  <Field label="Care guide — English" error={err('care_guide_en')}>
-                    <textarea rows={3} value={form.care_guide_en} onChange={(e) => setForm((f) => ({ ...f, care_guide_en: e.target.value }))} placeholder="e.g. Keep in bright indirect light. Water when the top soil is dry." className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm" />
+                  <Field label="Care guide" error={err('care_guide_en')}>
+                    <textarea rows={5} lang="ml" value={form.care_guide} onChange={(e) => setForm((f) => ({ ...f, care_guide: e.target.value }))} placeholder="Write in English, മലയാളം, or both — e.g. Keep in bright indirect light. Water when the top soil is dry." className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm" />
                   </Field>
-                </div>
-                <div className="sm:col-span-2">
-                  <Field label="Care guide — മലയാളം" error={err('care_guide_ml')}>
-                    <textarea rows={3} lang="ml" value={form.care_guide_ml} onChange={(e) => setForm((f) => ({ ...f, care_guide_ml: e.target.value }))} placeholder="ഉദാ: നേരിട്ടല്ലാത്ത വെളിച്ചത്തിൽ വയ്ക്കുക. മണ്ണ് ഉണങ്ങിയാൽ നനയ്ക്കുക." className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm" />
-                  </Field>
-                  <p className="mt-1 text-xs text-muted">Sent to the customer on WhatsApp after they buy a product from this category (Malayalam first, then English). A subcategory without its own guide uses its category&apos;s.</p>
+                  <p className="mt-1 text-xs text-muted">Sent to the customer on WhatsApp after they buy a product from this category, exactly as written. A subcategory without its own guide uses its category&apos;s.</p>
                 </div>
               </>
             )}
@@ -252,7 +248,7 @@ export default function MastersPage() {
               <tbody>
                 {pageRows.map((r) => (
                   <tr key={r.id} className="border-b border-line/60 last:border-0 hover:bg-sidebar/60">
-                    <td className="px-4 py-2.5 font-medium">{r.name}</td>
+                    <td className="px-4 py-2.5 font-medium">{tab.type === 'categories' ? <Link to={`/masters/categories/${r.id}?company_id=${r.company_id}`} className="hover:text-leaf hover:underline">{r.name}</Link> : r.name}</td>
                     <td className="px-4 py-2.5 text-muted">{r.code || '—'}</td>
                     {tab.hasShort && <td className="px-4 py-2.5 text-muted">{r.short_name || '—'}</td>}
                     {tab.hasParent && <td className="px-4 py-2.5 text-muted">{r.parent_name || '—'}</td>}
@@ -260,6 +256,7 @@ export default function MastersPage() {
                     <td className="px-4 py-2.5"><Badge tone={r.status === 'active' ? 'active' : 'inactive'}>{r.status}</Badge></td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center justify-end gap-1.5">
+                        {tab.type === 'categories' && <Link to={`/masters/categories/${r.id}?company_id=${r.company_id}`} title="View details" className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-ink"><EyeIcon className="size-4" /></Link>}
                         {canTab('update') && <button onClick={() => { setEditing(r); setModalOpen(true); }} className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-ink"><PencilSquareIcon className="size-4" /></button>}
                         {canTab('delete') && <button onClick={async () => {
                           const ok = await confirm({ title: `Delete ${tab.singular}`, message: `Delete "${r.name}" for good? This cannot be undone. If products use it, it cannot be deleted — make it Inactive instead.`, confirmLabel: 'Delete', tone: 'danger' });

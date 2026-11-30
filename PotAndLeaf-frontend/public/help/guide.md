@@ -72,7 +72,7 @@ Every list (sales, purchases, returns, orders, rentals, receipts, payments and m
 1. **Search box** — type a bill number, customer or supplier name.
 2. **Date choice** — All dates, Today, Yesterday, Last 7 days, This month, Last month, or **Pick dates…** to type your own from–to dates.
 3. **Status tabs** — All, Draft, Confirmed, Cancelled (names change by screen).
-4. **Branch / godown** — pick one branch or godown to see only its records, or leave **All branches & godowns**. Head office (super admin) sees every company's branches and godowns, each shown with its company name; choosing a company in the Company box narrows the list to that company's. This filter is on Products (Stock then shows what that branch or godown holds), Users (people who work at that branch or godown), Sales, Purchases, Sales returns, Rentals, Backorders, Stock counts, Production, Damage entries, Batches, Stock levels (shows what that branch or godown holds) and Reports. Lists whose records do not belong to a branch (customers, suppliers, receipts, payments, purchase orders, purchase returns, bulk splits, transfers between companies) do not have it.
+4. **Branch / godown** — pick one branch or godown to see only its records, or leave **All branches & godowns**. Head office (super admin) sees every company's branches and godowns, each shown with its company name; choosing a company in the Company box narrows the list to that company's. On Products, pick a **category** and then a **subcategory** under it (the second box appears once the category has subcategories). This filter is on Products (Stock then shows what that branch or godown holds), Users (people who work at that branch or godown), Sales, Purchases, Sales returns, Rentals, Backorders, Stock counts, Production, Damage entries, Batches, Stock levels (shows what that branch or godown holds) and Reports. Lists whose records do not belong to a branch (customers, suppliers, receipts, payments, purchase orders, purchase returns, bulk splits, transfers between companies) do not have it.
 5. **Clear filters** — appears when a filter is on; click it to see everything again.
 6. **Export** — downloads everything that matches your filters (all pages, not just the one on screen) as a CSV file that opens in Excel.
 
@@ -176,7 +176,9 @@ The user's page (**Setup → Users → click the name**) lists these **Extra per
 
 ![Categories and units](img/06-masters.jpg#1503x1091)
 
-**Care guide:** when you add or edit a **category** or **subcategory**, fill **Care guide — English** and **Care guide — മലയാളം** (how to look after these products: light, watering, manure…). After a sale the customer can get these on WhatsApp (see 4.1a). A subcategory without its own guide uses its category's guide.
+**Care guide:** when you add or edit a **category** or **subcategory**, fill the one **Care guide** box (how to look after these products: light, watering, manure…). Write in English, in മലയാളം, or both — it is sent exactly as written. After a sale the customer can get these on WhatsApp (see 4.1a). A subcategory without its own guide uses its category's guide.
+
+**Category / subcategory detail page:** on **Categories & Units**, click a category or subcategory name (or the eye icon) to open its page: code, parent, description, care guide, its subcategories (with product counts) and the products under it. Click a subcategory or product to go further.
 
 ### 2.4 Settings
 
@@ -859,7 +861,7 @@ The sums:
 A company can have **several locations**. Each one is either a **Branch** (a shop that sells) or a **Godown** (a store room). Set them up under **Setup → Branches & Godowns**.
 
 - One location is the company's **Main** location. All the stock you had before is there. Stock you move or receive elsewhere is taken out of it.
-- **Who works where:** on **Users**, the **Works at** box says which branch or godown a person is based at.
+- **Who works where:** on **Users**, the **Works at** box says which branch or godown a person is based at (new users start at the company's main branch). An **Administrator** is not tied to one place — they act as head office for that company, so the box shows "Whole company" instead.
   - A person at a **branch** can do everything their role allows.
   - A person at a **godown** can only use **Stock transfers**. After signing in they land on the transfer list.
   - A person with no location (head office) sees all locations.

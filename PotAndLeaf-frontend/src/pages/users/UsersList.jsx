@@ -140,6 +140,11 @@ export default function UsersList() {
   const rows = data?.data ?? [];
   const roles = formData?.roles ?? [];
   const locations = formData?.locations ?? [];
+  // An Administrator works across the whole company (acts as head office there); everyone else is based at one branch or godown.
+  const pickedRole = roles.find((r) => String(r.id) === String(form.role_id));
+  const isAdminRole = /admin/i.test(pickedRole?.name ?? '');
+  const mainLocationId = locations.find((l) => l.is_default)?.id ?? locations[0]?.id ?? '';
+  const effectiveLocationId = isAdminRole ? '' : (form.location_id || mainLocationId);
   const pickedLocation = locations.find((l) => String(l.id) === String(form.location_id));
 
   return (
@@ -243,6 +248,7 @@ export default function UsersList() {
             <Button variant="ghost" size="sm" onClick={() => setEditing(null)} disabled={saveM.isPending}>Cancel</Button>
             <Button size="sm" disabled={locked || (isCreate && isSuperAdmin && !companyReady)} onClick={() => submit(() => saveM.mutate({
               ...form,
+              location_id: effectiveLocationId,
               id: editing?.id,
               target_company_id: isSuperAdmin ? (isCreate ? targetCompanyId : editCompanyId) : undefined,
               header_company_id: editing?.id ? resolveUserCompany(editing) : undefined,
@@ -289,11 +295,14 @@ export default function UsersList() {
             </Select>
           </Field>
           <Field label="Works at" error={err('location_id')}>
-            <Select value={form.location_id} onChange={set('location_id')} className={selectCls}>
-              <option value="">Head office (not tied to one location)</option>
+            {isAdminRole ? (
+              <p className="rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-muted">Whole company — an administrator acts as head office here.</p>
+            ) : (
+            <Select value={effectiveLocationId} onChange={set('location_id')} className={selectCls}>
               {locations.map((l) => <option key={l.id} value={l.id}>{l.name} — {l.type === 'godown' ? 'Godown' : 'Branch'}</option>)}
             </Select>
-            {pickedLocation?.type === 'godown' && <p className="mt-1 text-xs text-warning">A user based at a godown can only use stock transfers.</p>}
+            )}
+            {!isAdminRole && pickedLocation?.type === 'godown' && <p className="mt-1 text-xs text-warning">A user based at a godown can only use stock transfers.</p>}
           </Field>
           <Field label="Status">
             <Select value={form.is_active ? '1' : '0'} onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.value === '1' }))} className={selectCls}>

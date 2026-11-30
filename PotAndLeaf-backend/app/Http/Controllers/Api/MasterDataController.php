@@ -49,6 +49,36 @@ class MasterDataController extends Controller
         return $this->ok($rows->map(fn ($r) => $this->present($r, $type, $parents))->values());
     }
 
+    /** One category or subcategory: its details, subcategories and the products under it. */
+    public function showCategory(Request $request, string $id): JsonResponse
+    {
+        $companyId = $this->companyId($request);
+        $this->allowCategoryAccess($request, $companyId, 'view');
+
+        $cat = ProductCategory::query()->where('company_id', $companyId)->whereKey($id)->firstOrFail();
+        $parent = $cat->parent_id ? ProductCategory::query()->whereKey($cat->parent_id)->first(['id', 'name']) : null;
+        $children = ProductCategory::query()->where('company_id', $companyId)->where('parent_id', $cat->id)->orderBy('name')->get();
+        $ids = $children->pluck('id')->prepend($cat->id);
+        $counts = \App\Models\Product::query()->where('company_id', $companyId)->whereIn('category_id', $ids)
+            ->selectRaw('category_id, COUNT(*) as n')->groupBy('category_id')->pluck('n', 'category_id');
+        $products = \App\Models\Product::query()->where('company_id', $companyId)->whereIn('category_id', $ids)
+            ->with('category:id,name,parent_id')->orderBy('name')->limit(200)
+            ->get(['id', 'sku', 'name', 'category_id', 'retail_price', 'current_stock', 'status']);
+
+        return $this->ok($this->present($cat, 'categories', collect($parent ? [$parent->id => $parent->name] : [])) + [
+            'parent' => $parent ? ['id' => $parent->id, 'name' => $parent->name] : null,
+            'subcategories' => $children->map(fn ($c) => [
+                'id' => $c->id, 'name' => $c->name, 'code' => $c->code, 'status' => $c->status, 'product_count' => (int) ($counts[$c->id] ?? 0),
+            ])->values(),
+            'product_count' => (int) $counts->sum(),
+            'products' => $products->map(fn ($p) => [
+                'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'status' => $p->status,
+                'subcategory' => $p->category?->parent_id ? $p->category->name : null,
+                'retail_price' => (float) $p->retail_price, 'current_stock' => (float) $p->current_stock,
+            ])->values(),
+        ]);
+    }
+
     public function store(Request $request, string $type): JsonResponse
     {
         [$model, , $hasParent] = $this->resolve($type);
