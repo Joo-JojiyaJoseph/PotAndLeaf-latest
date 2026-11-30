@@ -1,3 +1,4 @@
+import PackNote from '../../components/PackNote';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircleIcon, PencilSquareIcon, XCircleIcon, PrinterIcon, BanknotesIcon } from '@heroicons/react/24/outline';
@@ -152,7 +153,7 @@ export default function PurchaseDetail() {
             <tbody>
               {(p.items ?? []).map((it) => (
                 <tr key={it.id} className="border-b border-line/60 last:border-0">
-                  <td className="py-2 pr-3 font-medium">{it.product_name}{it.hsn_code ? <span className="ml-1 text-xs text-muted">HSN {it.hsn_code}</span> : null}</td>
+                  <td className="py-2 pr-3 font-medium">{it.product_name}{it.hsn_code ? <span className="ml-1 text-xs text-muted">HSN {it.hsn_code}</span> : null}<PackNote item={it} /></td>
                   <td className="tnum px-3 py-2 text-right text-muted">{it.qty}</td>
                   <td className="tnum px-3 py-2 text-right text-muted">{formatCurrency(it.rate)}</td>
                   <td className="tnum px-3 py-2 text-right text-muted">{formatCurrency(it.discount)}</td>

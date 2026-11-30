@@ -55,12 +55,13 @@ class SaleController extends Controller
         $settings = app(\App\Services\SettingsService::class)->all($company->id);
 
         $products = Product::forCompany($company->id)->where('status', 'active')->orderBy('name')
-            ->get(['id', 'sku', 'name', 'hsn_code', 'gst_rate', 'current_stock', 'retail_price', 'wholesale_price', 'dealer_price', 'mrp', 'images'])
+            ->get(['id', 'sku', 'name', 'hsn_code', 'gst_rate', 'current_stock', 'retail_price', 'wholesale_price', 'dealer_price', 'mrp', 'images', 'pack_size', 'pack_unit'])
             ->map(fn ($p) => [
                 'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'hsn_code' => $p->hsn_code, 'image' => \App\Support\Media\MediaUrl::resolveMany($p->images ?? [])[0] ?? null,
                 'gst_rate' => (float) $p->gst_rate, 'current_stock' => (float) $p->current_stock,
                 'retail_price' => (float) $p->retail_price, 'wholesale_price' => (float) $p->wholesale_price,
                 'dealer_price' => (float) $p->dealer_price, 'mrp' => (float) $p->mrp,
+                'pack_size' => (float) $p->pack_size > 0 ? (float) $p->pack_size : null, 'pack_unit' => $p->pack_unit,
             ]);
 
         // Batches with stock, oldest first, so a line can be sold from a chosen batch.

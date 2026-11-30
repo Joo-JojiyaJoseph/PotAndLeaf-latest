@@ -16,6 +16,7 @@ class PurchaseItem extends Model
         'igst_amount', 'line_total', 'landed_alloc', 'landed_unit_cost',
         'is_bulk', 'sell_as', 'units_per_set', 'split_product_id', 'set_product_id',
         'shared_pool_group', 'mrp', 'retail_price', 'wholesale_price', 'dealer_price',
+        'pack_size', 'pack_unit',
     ];
 
     protected function casts(): array

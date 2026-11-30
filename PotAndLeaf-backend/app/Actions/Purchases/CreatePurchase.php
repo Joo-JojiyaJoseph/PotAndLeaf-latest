@@ -93,6 +93,8 @@ class CreatePurchase
                 'is_bulk'           => (bool) ($input[$i]['is_bulk'] ?? false),
                 'sell_as'           => $input[$i]['sell_as'] ?? null,
                 'units_per_set'     => $input[$i]['units_per_set'] ?? null,
+                'pack_size'         => self::price($input[$i]['pack_size'] ?? null),
+                'pack_unit'         => filled($input[$i]['pack_size'] ?? null) ? ($input[$i]['pack_unit'] ?? null) : null,
                 'split_product_id'  => $input[$i]['split_product_id'] ?? null,
                 'set_product_id'    => $input[$i]['set_product_id'] ?? null,
             ];

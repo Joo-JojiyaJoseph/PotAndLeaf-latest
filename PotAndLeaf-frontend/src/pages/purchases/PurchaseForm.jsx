@@ -1,3 +1,4 @@
+import PackNote from '../../components/PackNote';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -14,6 +15,7 @@ const emptyLine = () => ({
   product_id: '', qty: '', rate: '', discount: '', gst_rate: '',
   is_bulk: false, sell_as: '', units_per_set: '', split_product_id: '', set_product_id: '',
   mrp: '', retail_price: '', wholesale_price: '', dealer_price: '', show_prices: false,
+  pack_size: '', pack_unit: '',
 });
 const numInput =
   'h-9 w-full rounded-[10px] border border-line bg-surface px-2 text-right text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-leaf/30';
@@ -118,6 +120,7 @@ export default function PurchaseForm() {
         is_bulk: Boolean(it.is_bulk),
         sell_as: it.sell_as ?? '',
         units_per_set: it.units_per_set || '',
+        pack_size: it.pack_size ?? '', pack_unit: it.pack_unit ?? '',
         split_product_id: it.split_product_id ?? '',
         set_product_id: it.set_product_id ?? '',
         mrp: it.mrp ?? '', retail_price: it.retail_price ?? '', wholesale_price: it.wholesale_price ?? '', dealer_price: it.dealer_price ?? '',
@@ -151,6 +154,8 @@ export default function PurchaseForm() {
       // The product's current prices, so only the ones you change are updated at confirm.
       mrp: product?.mrp || '', retail_price: product?.retail_price || '',
       wholesale_price: product?.wholesale_price || '', dealer_price: product?.dealer_price || '',
+      // what one pack contains — the product's default, change it if this lot is packed differently
+      pack_size: product?.pack_size ?? '', pack_unit: product?.pack_unit ?? '',
     });
   }
 
@@ -211,6 +216,8 @@ export default function PurchaseForm() {
           is_bulk: Boolean(l.is_bulk),
           sell_as: l.is_bulk ? l.sell_as || null : null,
           units_per_set: l.is_bulk && l.sell_as ? Number(l.units_per_set) || null : null,
+          pack_size: Number(l.pack_size) > 0 ? Number(l.pack_size) : null,
+          pack_unit: Number(l.pack_size) > 0 ? (l.pack_unit || null) : null,
           split_product_id: l.is_bulk && l.sell_as && l.sell_as !== 'set_only' ? l.split_product_id || null : null,
           set_product_id: l.is_bulk && l.sell_as ? l.set_product_id || null : null,
         })),
@@ -435,6 +442,16 @@ export default function PurchaseForm() {
                           type="number" step="0.001" className={numInput}
                           value={line.qty} onChange={(e) => setLine(i, { qty: e.target.value })}
                         />
+                        <div className="mt-1 flex items-center gap-1 text-xs text-muted" title="What one pack of this lot contains (for example 10 kg). Different lots of the same product can differ.">
+                          <span>1 pack =</span>
+                          <input type="number" step="0.001" min="0" placeholder="–" className="h-7 w-16 rounded-lg border border-line bg-surface px-1.5 text-right text-xs tabular-nums" value={line.pack_size} onChange={(e) => setLine(i, { pack_size: e.target.value })} />
+                          <select className="h-7 rounded-lg border border-line bg-surface px-1 text-xs" value={line.pack_unit} onChange={(e) => setLine(i, { pack_unit: e.target.value })}>
+                            <option value="">unit</option>
+                            {(formData?.units ?? []).map((u) => { const v = u.short_name || u.name; return <option key={u.id} value={v}>{v}</option>; })}
+                            {line.pack_unit && !(formData?.units ?? []).some((u) => (u.short_name || u.name) === line.pack_unit) && <option value={line.pack_unit}>{line.pack_unit}</option>}
+                          </select>
+                        </div>
+                        <PackNote qty={Number(line.qty) || 0} item={{ pack_size: Number(line.pack_size) || 0, pack_unit: line.pack_unit }} />
                       </td>
                       <td className="px-3 py-2">
                         <input

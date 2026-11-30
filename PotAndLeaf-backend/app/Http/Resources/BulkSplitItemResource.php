@@ -21,6 +21,7 @@ class BulkSplitItemResource extends JsonResource
             'barcode'      => $this->whenLoaded('product', fn () => $this->product?->barcode),
             'qty'          => (float) $this->qty,
             'weight'       => (float) $this->weight,
+            'pack_content' => $this->pack_content !== null ? (float) $this->pack_content : null,
             'cost_alloc'       => (float) $this->cost_alloc,
             'unit_cost'        => (float) $this->unit_cost,
             'suggested_retail' => $this->suggested_retail ? (float) $this->suggested_retail : null,

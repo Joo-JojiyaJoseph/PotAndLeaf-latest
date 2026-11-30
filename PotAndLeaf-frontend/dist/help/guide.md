@@ -803,7 +803,7 @@ A backorder is an item a customer wanted that was out of stock.
 
 Some branches also do landscaping work (design and planting at a customer's site). When you add or edit a branch — on the company card, the company page or Branches & Godowns — set **Landscape division?** to **Yes**. Godowns cannot be landscape divisions. A company with at least one landscape branch gets the **Landscape Projects** menu (Sales group). People need the **Landscape** permissions: *view*, *manage* (estimates, work orders, daily work) and *finance* (cost, profit and commission — keep this for owners and managers).
 
-**The steps of one job**
+**The steps of one job** — you never have to guess: the top of every project shows its job value, advance, balance (and cost and profit for finance users) and a green **next step** box with the one or two buttons you need now (Make estimate → Send on WhatsApp → Client approved → Start work → Enter today's work → Work finished). The tabs open on the right stage by themselves. In the estimate form the optional parts (planting/service/other charges, GST, discount, notes) are folded away until you need them, and the total stays visible at the bottom. On the Daily work sheet, materials and bill/money received fold away too, and **Save** with the closing cash balance stays at the bottom of the screen.
 
 1. **New project.** Click **New project**: title, landscape branch, customer, phone, site address and area, and the **category** — Outdoor landscaping, Indoor landscaping, Contract planting, Garden modification, Lawn, Irrigation, Maintenance, Design or Other. Click the project's name to open it.
 2. **Estimate** tab → **Make estimate.** Enter the **total sq ft** and **rate per sq ft** (the work charge is worked out), then add each **plant** (which plant, number, rate) and any **material**. Add the **planting cost**, **service charge**, other charges and **GST %**. The **discount** is taken off the total *after* GST. The sums show as you type. Save.
@@ -896,7 +896,8 @@ Use this when you buy one big lot (for example 100 palms) and sell it as Small, 
 2. Choose company, **Bulk product** and its **Batch**, and the quantity to split.
 3. Choose the **Split method**: quantity per split, or number of splits. Click **Generate splits**, or type the rows yourself.
 4. For each size type how many and a **weight** (how much costlier that size is; 1 = normal). **Markup** is 40% unless you change it.
-5. **Save**, then **Confirm**. The lot's stock goes down; each size becomes its own product with its own barcode.
+5. Under **Selling prices** set the margin % for **MRP, Retail, Wholesale and Dealer** (as on the product form). Every row fills its four prices from its own cost; change any price in the row if you want. Each row also has a **Unit** box (pcs, kg, litre…) — the new product is counted in that unit.
+6. **Save**, then **Confirm**. The lot's stock goes down; each size becomes its own product with its own barcode, unit and prices.
 
 ![New bulk split](img/37-bulk-split-new.jpg#1503x1091)
 
@@ -910,6 +911,25 @@ Use this when you buy one big lot (for example 100 palms) and sell it as Small, 
 > | Total | 100 |  | 145 | ₹8,000 |  |  |
 >
 > Share = 8,000 × that size's points ÷ 145. Cost of one = share ÷ how many. Suggested price = cost of one × 1.40. With weight 1 for all, every palm costs the same ₹80.
+
+### 6.3a Opening a sack or packet and splitting all of it (pack split)
+
+Use this when you buy stock in packs and sell it in smaller packets — for example 50 sacks of fertiliser, each sack holding 10 kg, or 10 packets of stones with 50 stones in each.
+
+1. **Once per product:** open the product (**Masters → Products**) and fill **What does one pack contain?** — for example **50** and **kg**; the unit is picked from your **Units** list in Master data. Buy the product in packs as usual (10 bags); the purchase screen does not change. The split page then shows the total weight: 10 bags × 50 kg = 500 kg.
+2. **Stock → Bulk Split → New.** Choose the product and batch, then choose the split method **Split by weight / pack contents**. If the product has no pack content yet, type it right there (for example 50 and kg) — it is saved on the product for next time.
+3. Type **Packs to open** (for example 1). The page shows the content being opened, for example *1 pack = 10 kg*.
+4. Add the packet sizes: tap a quick size (0.5 kg, 1 kg, 2 kg…) or **+ Custom size**, and type **how many packets** of each. Tapping the same size again adds one more packet to that row. Once everything is split, the add buttons switch off (you cannot go past the pack content). These buttons work once **Packs to open** is filled (an empty box means 0 packs). **Fill the rest** adds whatever is still unsplit. Each row has its own **Unit** (it starts as Packet if you have that unit); changing a unit changes only that row.
+5. **Nothing may be left over.** The packets must add up to exactly the content opened (10 kg = 10 × 1 kg, or 6 × 1 kg + 8 × 0.5 kg…). The page shows **Left over**, and a line under the buttons tells you why Save / Confirm are off; they work only when it is 0.
+6. **Save**, then **Confirm.** The opened packs come off the stock (1 sack less); each packet size becomes its own product (for example "Fertiliser - 1 kg") counted in kg, with its own barcode. The cost of the opened sack is shared between the sizes in proportion to the content, so a 1 kg packet costs the same per kg as a 0.5 kg packet.
+
+> Example: 1 sack of 10 kg bought at ₹500. Split into 6 packets of 1 kg and 8 packets of 0.5 kg = 6 + 4 = 10 kg. Total cost ₹500 → each kg costs ₹50, so a 1 kg packet costs ₹50 and a 0.5 kg packet ₹25. If you only type 9 kg of packets, the page asks you to split the last 1 kg too.
+
+
+**Where the pack content shows.** Once a product has "What does one pack contain?", every screen that lists it shows the total under the product name — in the unit you chose, which can be kg, litre, pieces, packets or anything in your Units list, and is different for each product (fertiliser 50 kg, stones 50 pcs, pots 12 pcs, plants 6 pcs…). Example: *10 × 50 kg = 500 kg*. It appears on purchase and sales bills (while entering and when viewing), purchase orders, sales and purchase returns, and production orders. It is information only: stock and billing still count bags / packets as before.
+
+
+**Different pack contents on different purchases.** The pack content on the product is only the *default*. On each purchase line there is a small **1 pack = [ ] [unit]** box, filled from the product but editable: buy 10 packets of 10 one day and 10 packets of 5 the next, and each lot remembers its own. Bulk Split reads the content from the lot (batch) you choose — the batch list shows it, e.g. *… · 5 Pkt/pack* — so a 5-pack lot splits into 5, a 10-pack lot into 10. Where it shows: the product page (**One pack contains**), the product list, **Batches & Barcodes** (under the quantity) and every bill / order line. Lots bought before this feature use the product's default.
 
 ### 6.4 Stock count
 

@@ -35,29 +35,33 @@ class BulkSplitController extends Controller
         $batches = \App\Models\ProductBatch::forCompany($company->id)
             ->where('remaining_qty', '>', 0)
             ->orderBy('batch_no')
-            ->get(['id', 'product_id', 'batch_no', 'barcode', 'remaining_qty', 'cost_price'])
+            ->get(['id', 'product_id', 'batch_no', 'barcode', 'remaining_qty', 'cost_price', 'pack_size', 'pack_unit'])
             ->groupBy('product_id');
 
         $products = Product::forCompany($company->id)
             ->where('status', 'active')
             ->with('unit:id,short_name,name')
             ->orderBy('name')
-            ->get(['id', 'sku', 'name', 'current_stock', 'cost_price', 'retail_price', 'unit_id'])
+            ->get(['id', 'sku', 'name', 'current_stock', 'cost_price', 'retail_price', 'unit_id', 'pack_size', 'pack_unit'])
             ->map(fn ($p) => [
                 'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name,
                 'current_stock' => (float) $p->current_stock, 'cost_price' => (float) $p->cost_price,
                 'retail_price' => (float) $p->retail_price,
-                'unit' => $p->unit?->short_name ?? $p->unit?->name,
+                'pack_size' => $p->pack_size !== null ? (float) $p->pack_size : null, 'pack_unit' => $p->pack_unit,
+                'unit_id' => $p->unit_id, 'unit' => $p->unit?->short_name ?? $p->unit?->name,
                 'batches' => ($batches[$p->id] ?? collect())->map(fn ($b) => [
                     'id' => $b->id,
                     'batch_no' => $b->batch_no,
                     'barcode' => $b->barcode,
                     'remaining_qty' => (float) $b->remaining_qty,
                     'cost_price' => (float) $b->cost_price,
+                    'pack_size' => (float) $b->pack_size > 0 ? (float) $b->pack_size : null, 'pack_unit' => $b->pack_unit,
                 ])->values(),
             ]);
 
-        return $this->ok(['products' => $products]);
+        $units = \App\Models\ProductUnit::query()->where('company_id', $company->id)->orderBy('name')->get(['id', 'name', 'short_name']);
+
+        return $this->ok(['products' => $products, 'units' => $units]);
     }
 
     public function store(StoreBulkSplitRequest $request): JsonResponse

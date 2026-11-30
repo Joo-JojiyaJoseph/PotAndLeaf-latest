@@ -95,6 +95,8 @@ class StoreProductRequest extends FormRequest
             'status'          => ['required', new Enum(ProductStatus::class)],
             'is_rental'       => ['sometimes', 'boolean'],
             'rental_daily_rate' => ['nullable', 'numeric', 'min:0'],
+            'pack_size'       => ['nullable', 'numeric', 'gt:0'],
+            'pack_unit'       => ['nullable', 'string', 'max:20'],
 
             'suppliers'                 => ['nullable', 'array'],
             'suppliers.*.supplier_id'   => ['required', 'uuid', Rule::exists('suppliers', 'id')->where('company_id', $companyId)],

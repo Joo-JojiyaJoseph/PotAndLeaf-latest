@@ -176,6 +176,9 @@ class ConfirmPurchase
             'cost_price'       => (float) $item->landed_unit_cost,
             'status'           => 'active',
             'received_at'      => now(),
+            // what one pack of THIS lot contains (the line's value, else the product's default)
+            'pack_size'        => (float) $item->pack_size > 0 ? $item->pack_size : ((float) $product->pack_size > 0 ? $product->pack_size : null),
+            'pack_unit'        => (float) $item->pack_size > 0 ? $item->pack_unit : ((float) $product->pack_size > 0 ? $product->pack_unit : null),
         ]);
     }
 }

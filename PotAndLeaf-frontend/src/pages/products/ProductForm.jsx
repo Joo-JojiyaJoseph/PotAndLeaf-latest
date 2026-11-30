@@ -23,6 +23,7 @@ const blank = {
   reorder_level: '', opening_stock: '', status: 'active', images: [],
   length_cm: '', width_cm: '', height_cm: '',
   is_rental: false, rental_daily_rate: '',
+  pack_size: '', pack_unit: '',
 };
 
 export default function ProductForm() {
@@ -105,6 +106,7 @@ export default function ProductForm() {
       opening_stock: existing.opening_stock ?? '', status: existing.status ?? 'active', images: existing.images ?? [],
       length_cm: existing.length_cm ?? '', width_cm: existing.width_cm ?? '', height_cm: existing.height_cm ?? '',
       is_rental: Boolean(existing.is_rental), rental_daily_rate: existing.rental_daily_rate ?? '',
+      pack_size: existing.pack_size ?? '', pack_unit: existing.pack_unit ?? '',
     });
     setBarcode(existing.barcode ?? '');
     setFormCompanyId(String(existing.company_id ?? originalCompanyId ?? ''));
@@ -146,6 +148,8 @@ export default function ProductForm() {
       (k) => (payload[k] = payload[k] === '' ? null : Number(payload[k])),
     );
     payload.is_rental = Boolean(form.is_rental);
+    payload.pack_size = form.pack_size !== '' ? Number(form.pack_size) : null;
+    payload.pack_unit = form.pack_size !== '' ? (form.pack_unit || null) : null;
     payload.rental_daily_rate = form.is_rental && form.rental_daily_rate !== '' ? Number(form.rental_daily_rate) : null;
     if (isSuperAdmin && isEdit && formCompanyId && String(formCompanyId) !== String(originalCompanyId)) {
       payload.company_id = Number(formCompanyId);
@@ -291,6 +295,21 @@ export default function ProductForm() {
                 {(formData?.tax_rates ?? [0, 5, 12, 18, 28]).map((r) => <option key={r} value={r} />)}
               </datalist>
             </Field>
+          </div>
+
+          <div className="mt-5 border-t border-line pt-5">
+            <p className="text-sm font-medium text-ink">What does one pack contain? <span className="font-normal text-muted">(optional)</span></p>
+            <p className="mt-0.5 text-xs text-muted">For stock bought in sacks, boxes or bags that you later split into smaller packets — e.g. 1 bag = 50 kg, 1 packet = 50 stones. The unit list comes from Master data → Units. Leave empty otherwise.</p>
+            <div className="mt-3 grid max-w-md grid-cols-2 gap-3">
+              <Field label="Content per pack"><Input type="number" step="0.001" min="0" value={form.pack_size} onChange={set('pack_size')} placeholder="50" /></Field>
+              <Field label="Measured in">
+                <Select value={form.pack_unit} onChange={set('pack_unit')} className={selectCls}>
+                  <option value="">—</option>
+                  {(formData?.units ?? []).map((u) => { const v = u.short_name || u.name; return <option key={u.id} value={v}>{u.name}{u.short_name ? ` (${u.short_name})` : ''}</option>; })}
+                  {form.pack_unit && !(formData?.units ?? []).some((u) => (u.short_name || u.name) === form.pack_unit) && <option value={form.pack_unit}>{form.pack_unit}</option>}
+                </Select>
+              </Field>
+            </div>
           </div>
 
           <div className="mt-5 border-t border-line pt-5">

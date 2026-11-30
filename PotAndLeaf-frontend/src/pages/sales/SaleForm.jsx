@@ -1,3 +1,4 @@
+import PackNote from '../../components/PackNote';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -375,7 +376,7 @@ export default function SaleForm() {
                         {PRICE_LEVELS.map((pl) => <option key={pl.value} value={pl.value}>{pl.label}</option>)}
                       </Select>
                     </td>
-                    <td className="px-1 py-1.5"><QtyControl value={line.qty} onChange={(qty) => setLine(i, { qty })} /></td>
+                    <td className="px-1 py-1.5"><QtyControl value={line.qty} onChange={(qty) => setLine(i, { qty })} /><PackNote qty={Number(line.qty) || 0} item={productsById[line.product_id]} className="text-center" /></td>
                     <td className="px-1 py-1.5"><Input prefix="₹" type="number" step="0.01" className="h-9 text-right tabular-nums" value={line.rate} onChange={(e) => setLine(i, { rate: e.target.value, rate_manual: true })} /></td>
                     <td className="px-1 py-1.5"><Input suffix="%" type="number" step="0.01" className="h-9 text-right tabular-nums" value={line.discount} onChange={(e) => setLine(i, { discount: e.target.value })} /></td>
                     <td className="px-1 py-1.5"><input type="number" step="0.01" className={numInput} value={line.gst_rate} onChange={(e) => setLine(i, { gst_rate: e.target.value })} /></td>

@@ -64,6 +64,8 @@ class StorePurchaseRequest extends FormRequest
             'items.*.wholesale_price' => ['nullable', 'numeric', 'min:0'],
             'items.*.dealer_price'    => ['nullable', 'numeric', 'min:0'],
 
+            'items.*.pack_size'          => ['nullable', 'numeric', 'gt:0'],
+            'items.*.pack_unit'          => ['nullable', 'string', 'max:20'],
             'items.*.is_bulk'            => ['sometimes', 'boolean'],
             'items.*.sell_as'            => ['nullable', Rule::in(['set_only', 'split_only', 'both'])],
             'items.*.units_per_set'      => [

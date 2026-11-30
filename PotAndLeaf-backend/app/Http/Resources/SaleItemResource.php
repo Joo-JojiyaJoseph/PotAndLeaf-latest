@@ -18,6 +18,7 @@ class SaleItemResource extends JsonResource
             'product_batch_id' => $this->product_batch_id,
             'batch_no'      => $this->product_batch_id ? $this->whenLoaded('batch', fn () => $this->batch?->batch_no) : null,
             'hsn_code'      => $this->hsn_code,
+            ...\App\Support\PackInfo::for($this->product_id, $this->qty),
             'qty'           => (float) $this->qty,
             'rate'          => (float) $this->rate,
             'discount'      => (float) $this->discount,

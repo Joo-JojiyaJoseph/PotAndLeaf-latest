@@ -18,6 +18,7 @@ class PurchaseReturnItemResource extends JsonResource
             'product_batch_id' => $this->product_batch_id,
             'damage_entry_id'  => $this->damage_entry_id,
             'product_name'     => $this->product_name,
+            ...\App\Support\PackInfo::for($this->product_id, $this->qty),
             'hsn_code'         => $this->hsn_code,
             'qty'              => (float) $this->qty,
             'rate'             => (float) $this->rate,

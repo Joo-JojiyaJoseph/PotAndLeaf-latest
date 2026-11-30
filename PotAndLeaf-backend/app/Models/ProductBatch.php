@@ -19,7 +19,7 @@ class ProductBatch extends Model
     protected $fillable = [
         'company_id', 'product_id', 'purchase_id', 'purchase_item_id', 'production_order_id', 'supervisor_id', 'bulk_split_id', 'supplier_id',
         'location_id', 'batch_no', 'barcode', 'qty', 'remaining_qty', 'cost_price',
-        'status', 'received_at',
+        'status', 'received_at', 'pack_size', 'pack_unit',
     ];
 
     protected function casts(): array

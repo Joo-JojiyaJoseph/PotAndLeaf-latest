@@ -58,6 +58,8 @@ class ProductResource extends JsonResource
             'status'          => $this->status,
             'is_rental'       => (bool) $this->is_rental,
             'rental_daily_rate' => $this->rental_daily_rate !== null ? (float) $this->rental_daily_rate : null,
+            'pack_size'       => $this->pack_size !== null ? (float) $this->pack_size : null,
+            'pack_unit'       => $this->pack_unit,
             'pool_group_id'   => $this->pool_group_id,
             'pool_role'       => $this->pool_role,
             'units_per_set'   => $this->units_per_set !== null ? (float) $this->units_per_set : null,

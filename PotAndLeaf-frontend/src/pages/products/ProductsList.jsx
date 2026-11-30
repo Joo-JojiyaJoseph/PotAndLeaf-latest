@@ -210,6 +210,7 @@ export default function ProductsList() {
                       {p.name}
                     </button>
                     <p className="tnum text-xs text-muted">{p.sku}</p>
+                    {Number(p.pack_size) > 0 && <p className="text-xs text-muted">1 pack = {p.pack_size} {p.pack_unit}</p>}
                     <p className="mt-0.5 truncate text-xs text-muted">{(p.main_category ?? p.category) ? `${p.main_category ?? p.category}${p.subcategory ? ` › ${p.subcategory}` : ''}` : 'Uncategorised'}</p>
                     {p.pool_role && (
                       <Badge tone="info" className="mt-1">

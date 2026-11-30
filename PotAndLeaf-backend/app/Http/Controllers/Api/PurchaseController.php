@@ -51,7 +51,7 @@ class PurchaseController extends Controller
             ->where('status', 'active')
             ->with('unit:id,short_name,name')
             ->orderBy('name')
-            ->get(['id', 'name', 'sku', 'hsn_code', 'gst_rate', 'cost_price', 'mrp', 'retail_price', 'wholesale_price', 'dealer_price', 'unit_id', 'length_cm', 'width_cm', 'height_cm', 'images'])
+            ->get(['id', 'name', 'sku', 'hsn_code', 'gst_rate', 'cost_price', 'mrp', 'retail_price', 'wholesale_price', 'dealer_price', 'unit_id', 'length_cm', 'width_cm', 'height_cm', 'images', 'pack_size', 'pack_unit'])
             ->map(fn ($p) => [
                 'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'image' => \App\Support\Media\MediaUrl::resolveMany($p->images ?? [])[0] ?? null,
                 'hsn_code' => $p->hsn_code, 'gst_rate' => (float) $p->gst_rate,
@@ -62,9 +62,13 @@ class PurchaseController extends Controller
                 'length_cm' => (float) $p->length_cm,
                 'width_cm' => (float) $p->width_cm,
                 'height_cm' => (float) $p->height_cm,
+                'pack_size' => (float) $p->pack_size > 0 ? (float) $p->pack_size : null, 'pack_unit' => $p->pack_unit,
             ]);
 
+        $units = \App\Models\ProductUnit::query()->where('company_id', $company->id)->orderBy('name')->get(['id', 'name', 'short_name']);
+
         return $this->ok([
+            'units'     => $units,
             'suppliers' => $suppliers,
             'products'  => $products,
             // The branch or godown the goods are received into.

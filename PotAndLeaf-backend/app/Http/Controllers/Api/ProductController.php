@@ -123,7 +123,7 @@ class ProductController extends Controller
             ->when(filled($request->query('product_id')), fn ($q) => $q->where('product_id', $request->query('product_id')))
             ->when(filled($request->query('batch_no')), fn ($q) => $q->where('batch_no', 'like', '%'.$request->query('batch_no').'%'))
             ->when(filled($request->query('barcode')), fn ($q) => $q->where('barcode', 'like', '%'.$request->query('barcode').'%'))
-            ->with(['product:id,sku,name,company_id', 'company:id,name', 'purchase:id,purchase_no', 'bulkSplit:id,split_no,source_product_name'])
+            ->with(['product:id,sku,name,company_id,pack_size,pack_unit', 'company:id,name', 'purchase:id,purchase_no', 'bulkSplit:id,split_no,source_product_name'])
             ->orderBy('created_at')
             ->get();
         // Batches made when a stock transfer was received.
@@ -158,6 +158,9 @@ class ProductController extends Controller
                         'qty'           => (float) ($b->qty ?? 0),
                         'cost_price'    => $showCost ? (float) ($b->cost_price ?? 0) : null,
                         'source'        => $source,
+                        // what one pack of this lot holds: the lot's own value, else the product's default
+                        'pack_size'     => (float) $b->pack_size > 0 ? (float) $b->pack_size : ((float) $b->product?->pack_size > 0 ? (float) $b->product->pack_size : null),
+                        'pack_unit'     => (float) $b->pack_size > 0 ? $b->pack_unit : ((float) $b->product?->pack_size > 0 ? $b->product->pack_unit : null),
                         'bulk_split_id' => $b->bulk_split_id,
                         'source_product' => $b->bulkSplit?->source_product_name,
                     ];

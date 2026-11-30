@@ -36,13 +36,21 @@ class ConfirmBulkSplit
         }
 
         $split->loadMissing('items');
-        $totalSplitQty = (float) $split->items->sum('qty');
+        $isPack = $split->split_mode === 'pack';
+        // A pack split takes whole packs off the shelf; the packets made are a different unit.
+        $totalSplitQty = $isPack ? (float) $split->source_qty : (float) $split->items->sum('qty');
 
         if ($totalSplitQty <= 0) {
             throw ValidationException::withMessages(['items' => 'Add at least one split with quantity greater than zero.']);
         }
 
-        if ($totalSplitQty > (float) $split->source_qty) {
+        if ($isPack) {
+            $content = round((float) $split->source_qty * (float) $split->pack_size, 3);
+            $made = round((float) $split->items->sum(fn ($i) => (float) $i->qty * (float) $i->pack_content), 3);
+            if (abs($content - $made) > 0.0015) {
+                throw ValidationException::withMessages(['items' => "The packets add up to {$made} but the opened pack(s) hold {$content}. Split all of it."]);
+            }
+        } elseif ($totalSplitQty > (float) $split->source_qty) {
             throw ValidationException::withMessages([
                 'items' => 'Total split quantity cannot exceed the available bulk quantity.',
             ]);
@@ -124,6 +132,9 @@ class ConfirmBulkSplit
                     $target->retail_price = $item->retail_price;
                     $target->mrp = max((float) $target->mrp, (float) $item->retail_price);
                 }
+                if ($item->mrp) { $target->mrp = $item->mrp; }
+                if ($item->wholesale_price) { $target->wholesale_price = $item->wholesale_price; }
+                if ($item->dealer_price) { $target->dealer_price = $item->dealer_price; }
                 $target->save();
 
                 $this->createUnitBarcodes($split, $item, $target);
@@ -174,12 +185,14 @@ class ConfirmBulkSplit
             'description'       => $source->description,
             'category_id'       => $source->category_id,
             'brand_id'          => $source->brand_id,
-            'unit_id'           => $source->unit_id,
+            'unit_id'           => $item->unit_id ?: $this->contentUnitId($split, $source),
+            'pack_size'         => $item->pack_content,
+            'pack_unit'         => $split->pack_unit,
             'gst_rate'          => $source->gst_rate,
-            'mrp'               => $source->mrp,
+            'mrp'               => $item->mrp ?? $source->mrp,
             'cost_price'        => $item->unit_cost,
-            'dealer_price'      => $source->dealer_price,
-            'wholesale_price'   => $source->wholesale_price,
+            'dealer_price'      => $item->dealer_price ?? $source->dealer_price,
+            'wholesale_price'   => $item->wholesale_price ?? $source->wholesale_price,
             'retail_price'      => $item->retail_price ?? $source->retail_price,
             'reorder_level'     => $source->reorder_level,
             'opening_stock'     => 0,
@@ -198,6 +211,18 @@ class ConfirmBulkSplit
         ]);
 
         return $product;
+    }
+
+    /** A packet of fertiliser is counted in the content's unit (kg), not in sacks, when that unit exists. */
+    private function contentUnitId(BulkSplit $split, Product $source)
+    {
+        if ($split->split_mode !== 'pack' || ! filled($split->pack_unit)) {
+            return $source->unit_id;
+        }
+        $u = \App\Models\ProductUnit::query()->where('company_id', $split->company_id)
+            ->where(fn ($q) => $q->whereRaw('LOWER(short_name) = ?', [mb_strtolower($split->pack_unit)])->orWhereRaw('LOWER(name) = ?', [mb_strtolower($split->pack_unit)]))->first();
+
+        return $u?->id ?? $source->unit_id;
     }
 
     private function nextSplitSku(int|string $companyId, ?string $parentSku, int $sequence): string

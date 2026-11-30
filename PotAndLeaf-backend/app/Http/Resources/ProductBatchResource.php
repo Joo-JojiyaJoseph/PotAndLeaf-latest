@@ -18,6 +18,9 @@ class ProductBatchResource extends JsonResource
             'qty'           => (float) $this->qty,
             'remaining_qty' => (float) $this->remaining_qty,
             'cost_price'    => (float) $this->cost_price,
+            ...((float) $this->pack_size > 0
+                ? ['pack_size' => (float) $this->pack_size, 'pack_unit' => $this->pack_unit, 'pack_total' => round((float) $this->remaining_qty * (float) $this->pack_size, 3)]
+                : \App\Support\PackInfo::for($this->product_id, $this->remaining_qty)),
             'status'        => $this->status,
             'received_at'   => optional($this->received_at)->toIso8601String(),
             'purchase_id'   => $this->purchase_id,

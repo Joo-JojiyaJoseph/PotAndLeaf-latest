@@ -22,6 +22,7 @@ class DatabaseSeeder extends Seeder
             CustomerSeeder::class,
             // DemoSeeder::class,
             // SupplementalDataSeeder::class,
+            // TestDataSeeder::class,   // everything below + demo data; run with:  php artisan db:seed --class=TestDataSeeder
         ]);
     }
 }

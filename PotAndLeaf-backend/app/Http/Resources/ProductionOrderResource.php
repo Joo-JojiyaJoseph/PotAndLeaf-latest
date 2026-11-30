@@ -51,6 +51,7 @@ class ProductionOrderResource extends JsonResource
                 ];
             }),
             'output_quantity'  => (float) $this->output_quantity,
+            'output_pack'      => \App\Support\PackInfo::for($this->output_product_id, $this->output_quantity),
             'commission_pending_qty' => (float) ($this->commission_pending_qty ?? 0),
             'supervisor_id'    => $this->supervisor_id,
             'supervisor'       => $this->whenLoaded('supervisor', fn () => $this->supervisor?->name),
@@ -88,6 +89,7 @@ class ProductionOrderResource extends JsonResource
                 'id' => $i->id,
                 'production_order_stage_id' => $i->production_order_stage_id,
                 'product_name' => $i->product_name,
+                ...\App\Support\PackInfo::for($i->component_product_id, $i->qty),
                 'qty' => (float) $i->qty,
                 'unit_cost' => (float) $i->unit_cost,
                 'line_cost' => (float) $i->line_cost,

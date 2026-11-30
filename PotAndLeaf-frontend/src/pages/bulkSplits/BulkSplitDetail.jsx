@@ -106,6 +106,8 @@ export default function BulkSplitDetail() {
     if (labels.length) printBarcodeSheet(labels);
   };
 
+  const isPack = s.split_mode === 'pack';
+  const packContent = isPack ? Math.round((Number(s.source_qty) || 0) * (Number(s.pack_size) || 0) * 1000) / 1000 : 0;
   const allocated = s.split_total_qty ?? items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
   const remaining = s.remaining_qty ?? Math.max(0, (Number(s.source_qty) || 0) - allocated);
 
@@ -140,16 +142,26 @@ export default function BulkSplitDetail() {
 
       <Card className="border-leaf/20 bg-leaf-soft/30 p-4">
         <div className="flex flex-wrap gap-6 text-sm tabular-nums">
-          <span><span className="text-muted">Available:</span> <strong className="text-ink">{s.source_qty}</strong></span>
-          <span><span className="text-muted">Allocated:</span> <strong className="text-ink">{allocated}</strong></span>
-          <span><span className="text-muted">Remaining:</span> <strong className={remaining > 0 ? 'text-amber-600' : 'text-leaf'}>{remaining}</strong></span>
+          {isPack ? (
+            <>
+              <span><span className="text-muted">Packs opened:</span> <strong className="text-ink">{s.source_qty}</strong></span>
+              <span><span className="text-muted">Content split:</span> <strong className="text-ink">{packContent} {s.pack_unit}</strong></span>
+              <span><span className="text-muted">Left over:</span> <strong className="text-leaf">0</strong></span>
+            </>
+          ) : (
+            <>
+              <span><span className="text-muted">Available:</span> <strong className="text-ink">{s.source_qty}</strong></span>
+              <span><span className="text-muted">Allocated:</span> <strong className="text-ink">{allocated}</strong></span>
+              <span><span className="text-muted">Remaining:</span> <strong className={remaining > 0 ? 'text-amber-600' : 'text-leaf'}>{remaining}</strong></span>
+            </>
+          )}
         </div>
       </Card>
 
       <Section title="Source">
         <InfoGrid cols={4}>
           <InfoItem label="Bulk product" value={s.source_product_name} />
-          <InfoItem label="Available qty" value={s.source_qty} mono />
+          <InfoItem label={isPack ? 'Packs opened' : 'Available qty'} value={s.source_qty} mono />
           <InfoItem label="Unit cost" value={formatCurrency(s.source_unit_cost)} mono />
           <InfoItem label="Cost allocated" value={formatCurrency(s.total_cost)} mono />
           {s.split_mode && <InfoItem label="Split mode" value={s.split_mode.replace(/_/g, ' ')} />}

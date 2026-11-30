@@ -1,3 +1,4 @@
+import PackNote from '../../components/PackNote';
 import { useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -239,7 +240,7 @@ export default function SaleDetail() {
               {(s.items ?? []).map((it) => (
                 <tr key={it.id} className="border-b border-line/60 last:border-0">
                   <td className="py-2 pr-3 font-medium">
-                    {it.product_name}{it.hsn_code ? <span className="ml-1 text-xs text-muted">HSN {it.hsn_code}</span> : null}
+                    {it.product_name}{it.hsn_code ? <span className="ml-1 text-xs text-muted">HSN {it.hsn_code}</span> : null}<PackNote item={it} />
                     {it.batch_no && <span className="block text-[11px] font-normal text-muted">Batch {it.batch_no}</span>}
                     {s.short_items?.[it.id] > 0 && <span className="block text-xs font-normal text-danger">Short by {s.short_items[it.id]} — not enough in stock</span>}
                   </td>

@@ -17,6 +17,7 @@ class SalesReturnItemResource extends JsonResource
             'product_id'    => $this->product_id,
             'product_name'  => $this->product_name,
             'hsn_code'      => $this->hsn_code,
+            ...\App\Support\PackInfo::for($this->product_id, $this->qty),
             'qty'           => (float) $this->qty,
             'rate'          => (float) $this->rate,
             'discount'      => (float) $this->discount,

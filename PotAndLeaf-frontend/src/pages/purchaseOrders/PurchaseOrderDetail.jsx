@@ -1,3 +1,4 @@
+import PackNote from '../../components/PackNote';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PaperAirplaneIcon, XCircleIcon, ArrowRightCircleIcon, ArrowDownTrayIcon } from '@heroicons/react/24/outline';
@@ -117,7 +118,7 @@ export default function PurchaseOrderDetail() {
                       <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-leaf-soft">
                         <MediaImg value={it.image} className="size-full object-cover" iconClassName="size-5 text-leaf/50" />
                       </div>
-                      <span>{it.product_name}</span>
+                      <span>{it.product_name}<PackNote item={it} /></span>
                     </div>
                   </td>
                   <td className="px-3 py-2 text-muted">{it.sku || '—'}</td>

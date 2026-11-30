@@ -23,6 +23,7 @@ class Product extends Model
         'length_cm', 'width_cm', 'height_cm',
         'images', 'status', 'is_rental', 'rental_daily_rate',
         'pool_group_id', 'pool_role', 'units_per_set',
+        'pack_size', 'pack_unit',
     ];
 
     protected function casts(): array

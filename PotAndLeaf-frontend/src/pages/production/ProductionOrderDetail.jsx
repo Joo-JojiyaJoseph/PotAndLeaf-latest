@@ -1,3 +1,4 @@
+import PackNote, { packText } from '../../components/PackNote';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircleIcon, PencilSquareIcon, XCircleIcon, PrinterIcon } from '@heroicons/react/24/outline';
@@ -118,7 +119,7 @@ export default function ProductionOrderDetail() {
     <div className="space-y-5 p-4 sm:p-6">
       <DetailHeader
         title={`Production ${o.order_no}`}
-        subtitle={`${o.output_quantity} × ${o.output_product} · ${formatDate(o.order_date)}`}
+        subtitle={`${o.output_quantity} × ${o.output_product}${o.output_pack?.pack_total ? ` (${packText(o.output_quantity, o.output_pack.pack_size, o.output_pack.pack_unit, o.output_pack.pack_total)})` : ''} · ${formatDate(o.order_date)}`}
         backTo="/production"
         actions={<>
           <Badge tone={statusTone[o.status] ?? 'default'}>{o.status.replace('_', ' ')}</Badge>
@@ -296,7 +297,7 @@ export default function ProductionOrderDetail() {
               <tbody>
                 {o.items.map((it) => (
                   <tr key={it.id} className="border-b border-line/60 last:border-0">
-                    <td className="py-2 pr-3 font-medium">{it.product_name}</td>
+                    <td className="py-2 pr-3 font-medium">{it.product_name}<PackNote item={it} /></td>
                     <td className="tnum px-3 py-2 text-right text-muted">{it.qty}</td>
                     <td className="tnum px-3 py-2 text-right text-muted">{formatCurrency(it.unit_cost)}</td>
                     <td className="tnum py-2 pl-3 text-right font-medium">{formatCurrency(it.line_cost)}</td>

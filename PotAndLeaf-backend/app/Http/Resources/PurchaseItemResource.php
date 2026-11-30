@@ -16,6 +16,9 @@ class PurchaseItemResource extends JsonResource
             'product_id'       => $this->product_id,
             'product_name'     => $this->product_name,
             'hsn_code'         => $this->hsn_code,
+            ...((float) $this->pack_size > 0
+                ? ['pack_size' => (float) $this->pack_size, 'pack_unit' => $this->pack_unit, 'pack_total' => round((float) $this->qty * (float) $this->pack_size, 3)]
+                : \App\Support\PackInfo::for($this->product_id, $this->qty)),
             'qty'              => (float) $this->qty,
             'rate'             => (float) $this->rate,
             'discount'         => (float) $this->discount,

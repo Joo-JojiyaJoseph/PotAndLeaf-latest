@@ -1,3 +1,4 @@
+import PackNote from '../../components/PackNote';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { PencilSquareIcon, PrinterIcon } from '@heroicons/react/24/outline';
@@ -59,6 +60,7 @@ export default function ProductDetail() {
           <InfoItem label="Category" value={p.main_category || p.category || '—'} />
           <InfoItem label="Subcategory" value={p.subcategory || '—'} />
           <InfoItem label="Unit" value={p.unit || '—'} />
+          <InfoItem label="One pack contains" value={Number(p.pack_size) > 0 ? `${p.pack_size} ${p.pack_unit || ''}` : '—'} />
           <InfoItem label="GST %" value={`${p.gst_rate ?? 0}%`} />
           <InfoItem label="Status" value={p.status} />
           {p.is_rental && <InfoItem label="Daily rental rate" value={formatCurrency(p.rental_daily_rate ?? 0)} mono />}

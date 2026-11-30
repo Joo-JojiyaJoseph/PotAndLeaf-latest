@@ -17,7 +17,7 @@ class BulkSplit extends Model
         'company_id', 'source_product_id', 'source_batch_id', 'source_purchase_id', 'source_product_name', 'split_no',
         'split_date', 'source_qty', 'split_mode', 'split_param', 'split_total_qty',
         'source_unit_cost', 'total_cost', 'status',
-        'notes', 'confirmed_at',
+        'notes', 'confirmed_at', 'pack_size', 'pack_unit',
     ];
 
     protected function casts(): array

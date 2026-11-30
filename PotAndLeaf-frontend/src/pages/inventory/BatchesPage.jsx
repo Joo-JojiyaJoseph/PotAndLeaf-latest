@@ -1,3 +1,4 @@
+import PackNote from '../../components/PackNote';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -169,6 +170,7 @@ export default function BatchesPage() {
                     <td className="px-4 py-2.5"><Badge tone="default">{b.source ?? '—'}</Badge></td>
                     <td className="tnum px-4 py-2.5 text-right font-medium">
                       {b.remaining_qty ?? 0}
+                      <PackNote qty={Number(b.remaining_qty) || 0} item={b} className="text-right" />
                       {Number(b.qty) > Number(b.remaining_qty ?? 0) + 0.001 && (
                         <div className="text-xs font-normal text-muted">
                           of {b.qty} received · {Math.round((Number(b.qty) - Number(b.remaining_qty ?? 0)) * 1000) / 1000} gone out
