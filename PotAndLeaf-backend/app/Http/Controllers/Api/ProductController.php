@@ -37,6 +37,15 @@ class ProductController extends Controller
             ->paginate(min((int) $request->query('per_page', 20), 100))
             ->withQueryString();
 
+        // One branch / godown chosen: the Stock shown is what that location holds.
+        if (filled($request->query('location_id'))) {
+            $held = \App\Models\LocationStock::query()
+                ->where('location_id', $request->query('location_id'))
+                ->whereIn('product_id', $products->getCollection()->pluck('id'))
+                ->pluck('qty', 'product_id');
+            $products->getCollection()->each(fn ($p) => $p->setAttribute('current_stock', (float) ($held[$p->id] ?? 0)));
+        }
+
         return $this->ok(ProductResource::collection($products));
     }
 
@@ -121,6 +130,7 @@ class ProductController extends Controller
             ->when($status === 'in_stock', fn ($q) => $q->where('remaining_qty', '>', 0))
             ->when($status === 'depleted', fn ($q) => $q->where('remaining_qty', '<=', 0))
             ->when(filled($request->query('product_id')), fn ($q) => $q->where('product_id', $request->query('product_id')))
+            ->when(filled($request->query('location_id')), fn ($q) => $q->where('location_id', $request->query('location_id')))
             ->when(filled($request->query('batch_no')), fn ($q) => $q->where('batch_no', 'like', '%'.$request->query('batch_no').'%'))
             ->when(filled($request->query('barcode')), fn ($q) => $q->where('barcode', 'like', '%'.$request->query('barcode').'%'))
             ->with(['product:id,sku,name,company_id,pack_size,pack_unit', 'company:id,name', 'purchase:id,purchase_no', 'bulkSplit:id,split_no,source_product_name'])

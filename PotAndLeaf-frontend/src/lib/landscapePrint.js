@@ -98,6 +98,7 @@ function siteCol(s, blank) {
   return `<div class="col">
     <div class="f"><b>PARTY NAME:</b> ${esc(s.party_name)}</div><div class="f"><b>WORK TYPE:</b> ${esc(s.work_type)}</div>
     <div class="f"><b>SQFT:</b> ${s.sqft ?? ''}</div><div class="f"><b>WORKERS:</b> ${esc(w[0] ?? '')}</div>${w.slice(1).map((x) => `<div class="f">${esc(x)}</div>`).join('')}
+    <div class="f"><b>LABOUR (WAGES):</b> ${blank || !s.workers_total ? '' : money(s.workers_total)}</div>
     <div class="sec">CASH PAYMENT FOR THIS WORK</div><table>${rows(s.payments, 8).map(tr).join('')}<tr><th>TOTAL</th><th class="r">${blank ? '' : money(s.payments_total)}</th></tr></table>
     <div class="sec">MATERIALS USED FOR THIS WORK</div><table>${rows(s.materials, 4).map(tr).join('')}</table>
     <table><tr><th>WORK STATUS</th><td>${esc(s.work_status)}</td></tr><tr><th>BILL AMOUNT</th><td class="r">${blank || !s.bill_amount ? '' : money(s.bill_amount)}</td></tr>

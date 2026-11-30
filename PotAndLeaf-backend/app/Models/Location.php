@@ -16,6 +16,11 @@ class Location extends Model
         return ['is_default' => 'boolean', 'is_active' => 'boolean', 'is_landscape' => 'boolean'];
     }
 
+    public function company(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
     public function scopeForCompany($query, int|string $companyId)
     {
         return $query->where('company_id', $companyId);

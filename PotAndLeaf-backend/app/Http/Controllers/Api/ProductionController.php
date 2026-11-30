@@ -132,7 +132,7 @@ class ProductionController extends Controller
     {
         $this->allow($request, 'production.view');
 
-        return $this->ok(ProductionOrderResource::collection($this->production->orders($this->listCompanyId($request), $request->only(['status', 'per_page', 'search']))));
+        return $this->ok(ProductionOrderResource::collection($this->production->orders($this->listCompanyId($request), $request->only(['status', 'per_page', 'search', 'location_id']))));
     }
 
     public function storeOrder(StoreProductionOrderRequest $request): JsonResponse

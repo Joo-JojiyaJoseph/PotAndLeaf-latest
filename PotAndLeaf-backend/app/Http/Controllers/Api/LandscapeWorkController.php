@@ -17,7 +17,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The life of a landscaping job: estimate (with revisions) → send to client → approve →
+ * The life of a landscaping job: estimate → send to client → approve →
  * work order → daily labour & expenses → complete → consolidated report and staff commission.
  */
 class LandscapeWorkController extends Controller
@@ -56,20 +56,24 @@ class LandscapeWorkController extends Controller
         $data = $this->validatedEstimate($request);
 
         $est = DB::transaction(function () use ($request, $landscapeProject, $data) {
-            $revision = (int) LandscapeEstimate::where('project_id', $landscapeProject->id)->max('revision') + 1;
-            $est = LandscapeEstimate::create($this->figures($data) + [
-                'company_id' => $landscapeProject->company_id,
-                'project_id' => $landscapeProject->id,
-                'revision'   => $revision,
-                'estimate_no' => $landscapeProject->project_no.'/R'.$revision,
-                'status'     => 'draft',
-                'created_by' => $request->user()->id,
-            ]);
-            $this->saveItems($est, $data['items'] ?? []);
-            if (filled($request->input('revise_of'))) {
-                LandscapeEstimate::where('project_id', $landscapeProject->id)->whereKey($request->input('revise_of'))
-                    ->whereIn('status', ['draft', 'sent'])->update(['status' => 'superseded']);
+            // One estimate per project: a second "make estimate" edits the existing one.
+            $est = LandscapeEstimate::where('project_id', $landscapeProject->id)->where('status', '!=', 'superseded')->latest('id')->first();
+            if ($est && $est->status === 'approved') {
+                throw ValidationException::withMessages(['status' => 'This estimate is already approved and cannot be changed.']);
             }
+            if ($est) {
+                $est->update($this->figures($data));
+            } else {
+                $est = LandscapeEstimate::create($this->figures($data) + [
+                    'company_id' => $landscapeProject->company_id,
+                    'project_id' => $landscapeProject->id,
+                    'revision'   => 1,
+                    'estimate_no' => $landscapeProject->project_no,
+                    'status'     => 'draft',
+                    'created_by' => $request->user()->id,
+                ]);
+            }
+            $this->saveItems($est, $data['items'] ?? []);
             $this->syncQuote($landscapeProject);
 
             return $est;
@@ -82,8 +86,8 @@ class LandscapeWorkController extends Controller
     {
         $this->allow($request, 'landscape.manage');
         $project = $this->projectOf($request, $landscapeEstimate);
-        if ($landscapeEstimate->status !== 'draft') {
-            throw ValidationException::withMessages(['status' => 'Only a draft can be edited. Use “New revision” to change an estimate that was sent.']);
+        if (! in_array($landscapeEstimate->status, ['draft', 'sent'], true)) {
+            throw ValidationException::withMessages(['status' => 'An approved estimate cannot be changed.']);
         }
         $data = $this->validatedEstimate($request);
         DB::transaction(function () use ($landscapeEstimate, $project, $data) {

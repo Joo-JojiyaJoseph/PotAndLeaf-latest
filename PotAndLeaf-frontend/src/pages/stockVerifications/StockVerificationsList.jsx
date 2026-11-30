@@ -108,7 +108,7 @@ export default function StockVerificationsList() {
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search count no…" className="pl-9" />
       </div>
 
-      <ListToolbar lf={lf} placeholder={''} withSearch={false}
+      <ListToolbar lf={lf} withLocation companyParams={companyParams} placeholder={''} withSearch={false}
         onExport={() => exportList({ url: '/stock-verifications', params: { ...companyParams, status, ...lf.filters, search: debounced }, filename: 'stock-counts', columns: [['Count no', (r) => r.count_no], ['Date', (r) => r.count_date], ['Note', (r) => r.location_note], ['Items', (r) => r.items_count], ['Status', (r) => r.status]] })} />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line">

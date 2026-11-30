@@ -64,7 +64,7 @@ export default function SalesReturnsList() {
         </div>
       </div>
 
-      <ListToolbar lf={lf} placeholder={'Search return no. or customer…'} withSearch={true}
+      <ListToolbar lf={lf} withLocation companyParams={companyParams} placeholder={'Search return no. or customer…'} withSearch={true}
         onExport={() => exportList({ url: '/sales-returns', params: { ...companyParams, status, ...lf.filters }, filename: 'sales-returns', columns: [['Return no', (r) => r.return_no], ['Date', (r) => r.return_date], ['Bill no', (r) => r.sale?.sale_no], ['Customer', (r) => r.customer?.name], ['Reason', (r) => r.reason], ['Total', (r) => r.grand_total], ['Status', (r) => r.status]] })} />
 
       <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line">

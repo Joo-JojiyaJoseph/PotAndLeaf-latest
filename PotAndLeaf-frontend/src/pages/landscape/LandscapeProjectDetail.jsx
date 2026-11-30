@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftIcon, CheckCircleIcon, PencilSquareIcon, PlayIcon, PlusIcon, PrinterIcon, TrashIcon, ChatBubbleLeftRightIcon, DocumentDuplicateIcon } from '@heroicons/react/24/outline';
+import { ArrowLeftIcon, CheckCircleIcon, PencilSquareIcon, PlayIcon, PlusIcon, PrinterIcon, TrashIcon, ChatBubbleLeftRightIcon } from '@heroicons/react/24/outline';
 import api from '../../lib/api';
 import { useToast } from '../../lib/toast';
 import { useConfirm } from '../../lib/confirm';
@@ -51,7 +51,7 @@ export default function LandscapeProjectDetail() {
   if (!d) return <div className="p-6 text-sm text-muted">Project not found.</div>;
   const p = d.project;
   const live = (d.estimates ?? []).find((e) => e.status !== 'superseded');
-  const approveAsk = async (e) => { if (await confirm({ title: `Approve ${e.estimate_no}?`, message: `Client agreed to ${formatCurrency(e.total)}. A work order is made and other revisions are closed.`, confirmLabel: 'Approve' })) approveM.mutate(e.id); };
+  const approveAsk = async (e) => { if (await confirm({ title: `Approve ${e.estimate_no}?`, message: `Client agreed to ${formatCurrency(e.total)}. A work order is made.`, confirmLabel: 'Approve' })) approveM.mutate(e.id); };
   const go = (t) => { setTab(t); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const closed = ['completed', 'cancelled'].includes(p.status);
   const ctx = { company: d.company, project: p, estimate: approved ?? d.estimates?.[0] };
@@ -130,8 +130,8 @@ function NextStep({ d, live, ctx, busy, onMake, onSend, onApprove, onGo, onFinis
     title = `Step 2 — Send ${live.estimate_no} to the client`; hint = 'Print it or send it on WhatsApp. You can still edit this draft.';
     actions = <><Btn variant="outline" onClick={() => printLandscapeEstimate({ ...ctx, estimate: live })}><PrinterIcon className="size-4" /> Print</Btn>{can && <Btn disabled={busy} onClick={onSend}><ChatBubbleLeftRightIcon className="size-4" /> Send on WhatsApp</Btn>}{can && <Btn variant="outline" disabled={busy} onClick={onApprove}>Client already agreed</Btn>}</>;
   } else {
-    title = `Step 3 — Waiting for the client (${live.estimate_no})`; hint = 'When the client agrees, approve it. To change the price or discount, open the Estimate tab and press Revise.';
-    actions = <>{can && <Btn disabled={busy} onClick={onApprove}><CheckCircleIcon className="size-4" /> Client approved</Btn>}<Btn variant="outline" onClick={() => onGo('estimate')}>Open estimate / revise</Btn></>;
+    title = `Step 3 — Waiting for the client (${live.estimate_no})`; hint = 'When the client agrees, approve it. To change the price or discount, open the Estimate tab and press Edit.';
+    actions = <>{can && <Btn disabled={busy} onClick={onApprove}><CheckCircleIcon className="size-4" /> Client approved</Btn>}<Btn variant="outline" onClick={() => onGo('estimate')}>Open estimate / edit</Btn></>;
   }
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-leaf/30 bg-leaf-soft/60 p-4">
@@ -162,21 +162,19 @@ function Stepper({ status }) {
 function EstimateTab({ newSignal, d, id, closed, locked, put, fail, ctx, onSend, onApprove, onDelete, busy }) {
   const [form, setForm] = useState(null);
   const [editing, setEditing] = useState(null);   // estimate id when editing a draft
-  const [reviseOf, setReviseOf] = useState(null);
   const [errors, setErrors] = useState({});
-  const ests = d.estimates ?? [];
+  const ests = (d.estimates ?? []).filter((e) => e.status !== 'superseded'); // one estimate per project
   const canEdit = d.can.manage && !closed;
 
-  const openNew = () => { setErrors({}); setEditing(null); setReviseOf(null); setForm(ests[0] ? fromEstimate(ests[0], d.project) : blankEstimate(d.project)); };
+  const openNew = () => { setErrors({}); setEditing(ests[0]?.id ?? null); setForm(ests[0] ? fromEstimate(ests[0], d.project) : blankEstimate(d.project)); };
   const fromEstimate = (e, p) => ({ ...blankEstimate(p), ...Object.fromEntries(['area_sqft', 'rate_per_sqft', 'planting_cost', 'service_charge', 'other_charge', 'gst_percent', 'discount', 'valid_until', 'notes'].map((k) => [k, e[k] ?? ''])), items: e.items.length ? e.items.map((i) => ({ kind: i.kind, product_id: i.product_id ?? '', name: i.name, qty: i.qty, unit: i.unit ?? '', rate: i.rate })) : [blankLine()] });
-  const openEdit = (e) => { setErrors({}); setEditing(e.id); setReviseOf(null); setForm(fromEstimate(e, d.project)); };
-  const openRevise = (e) => { setErrors({}); setEditing(null); setReviseOf(e.id); setForm(fromEstimate(e, d.project)); };
+  const openEdit = (e) => { setErrors({}); setEditing(e.id); setForm(fromEstimate(e, d.project)); };
 
   useEffect(() => { if (newSignal) openNew(); }, [newSignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveM = useMutation({
     mutationFn: (f) => {
-      const body = { ...f, items: f.items.filter((i) => i.name.trim()).map((i) => ({ ...i, product_id: i.product_id || null, unit: i.unit || null })), valid_until: f.valid_until || null, revise_of: reviseOf || undefined };
+      const body = { ...f, items: f.items.filter((i) => i.name.trim()).map((i) => ({ ...i, product_id: i.product_id || null, unit: i.unit || null })), valid_until: f.valid_until || null };
       return editing ? api.put(`/landscape/estimates/${editing}`, body) : api.post(`/landscape/projects/${id}/estimates`, body);
     },
     onSuccess: (res) => { put(res); setForm(null); },
@@ -186,8 +184,8 @@ function EstimateTab({ newSignal, d, id, closed, locked, put, fail, ctx, onSend,
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted">Each change after sending is a new revision (R1, R2…). The client sees the total; the revisions stay here as a record.</p>
-        {canEdit && !locked && <Button size="sm" onClick={openNew}><PlusIcon className="size-4" /> {ests.length ? 'New revision' : 'Make estimate'}</Button>}
+        <p className="text-sm text-muted">One estimate per job. You can change it any time until the client approves.</p>
+        {canEdit && !locked && !ests.length && <Button size="sm" onClick={openNew}><PlusIcon className="size-4" /> Make estimate</Button>}
       </div>
       {ests.length === 0 && <Card className="p-8 text-center text-sm text-muted">No estimate yet. Click <b>Make estimate</b> to price this job.</Card>}
       {ests.map((e, idx) => {
@@ -208,16 +206,15 @@ function EstimateTab({ newSignal, d, id, closed, locked, put, fail, ctx, onSend,
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => printLandscapeEstimate({ ...ctx, estimate: e })}><PrinterIcon className="size-4" /> Print</Button>
               {canEdit && live && e.status !== 'approved' && <Button size="sm" variant="outline" disabled={busy} onClick={() => onSend(e)}><ChatBubbleLeftRightIcon className="size-4" /> {e.status === 'sent' ? 'Send again' : 'Send on WhatsApp'}</Button>}
-              {canEdit && e.status === 'draft' && <Button size="sm" variant="outline" onClick={() => openEdit(e)}><PencilSquareIcon className="size-4" /> Edit</Button>}
-              {canEdit && !locked && e.status === 'sent' && <Button size="sm" variant="outline" onClick={() => openRevise(e)}><DocumentDuplicateIcon className="size-4" /> Revise (change price / discount)</Button>}
-              {canEdit && !locked && live && <Button size="sm" disabled={busy} onClick={() => onApprove(e)}><CheckCircleIcon className="size-4" /> Client approved</Button>}
+              {canEdit && !locked && (e.status === 'draft' || e.status === 'sent') && <Button size="sm" variant="outline" onClick={() => openEdit(e)}><PencilSquareIcon className="size-4" /> Edit</Button>}
+                            {canEdit && !locked && live && <Button size="sm" disabled={busy} onClick={() => onApprove(e)}><CheckCircleIcon className="size-4" /> Client approved</Button>}
               {canEdit && e.status === 'draft' && <Button size="sm" variant="ghost" onClick={() => onDelete(e)}><TrashIcon className="size-4" /> Delete</Button>}
             </div>
           </Card>
         );
       })}
 
-      <EstimateModal form={form} setForm={setForm} errors={errors} saving={saveM.isPending} title={editing ? 'Edit estimate' : reviseOf ? 'New revision' : 'New estimate'} onSave={() => saveM.mutate(form)} />
+      <EstimateModal form={form} setForm={setForm} errors={errors} saving={saveM.isPending} title={editing ? 'Edit estimate' : 'New estimate'} onSave={() => saveM.mutate(form)} />
     </div>
   );
 }

@@ -31,6 +31,16 @@ class AppServiceProvider extends ServiceProvider
             if (filled($filters['to'] ?? null)) {
                 $this->whereDate($dateColumn, '<=', $filters['to']);
             }
+            // ?location_id= — one branch or godown. Only applies to records that carry a location.
+            $locationId = $filters['location_id'] ?? request()->query('location_id');
+            if (filled($locationId) && is_string($locationId)) {
+                $table = $this->getModel()->getTable();
+                static $hasLocation = [];
+                $hasLocation[$table] ??= \Illuminate\Support\Facades\Schema::hasColumn($table, 'location_id');
+                if ($hasLocation[$table]) {
+                    $this->where($table.'.location_id', $locationId);
+                }
+            }
             $term = trim((string) ($filters['search'] ?? ''));
             if ($term !== '' && ($searchColumns || $relations)) {
                 $like = '%'.$term.'%';

@@ -41,6 +41,8 @@ class UserController extends Controller
         try {
             $users = User::query()
                 ->companyMembers($companyId, $status)
+                // Works at one branch / godown (company_user.location_id).
+                ->when(filled($request->query('location_id')), fn ($q) => $q->whereHas('companies', fn ($c) => $c->where('company_user.location_id', $request->query('location_id'))))
                 ->with([
                     'companies:id,name',
                     // Roles held in the listed company. (Inside when() the query is a plain

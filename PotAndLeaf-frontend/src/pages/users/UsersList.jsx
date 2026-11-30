@@ -13,6 +13,7 @@ import { apiMessage, fieldError } from '../../lib/formErrors';
 import { Badge, Button, Card, Field, Input, Modal, Spinner, Select } from '../../components/ui';
 import Pagination from '../../components/Pagination';
 import StatusToggle from '../../components/StatusToggle';
+import LocationFilter, { useLocationFilter } from '../../components/LocationFilter';
 
 const empty = { name: '', email: '', password: '', phone: '', role_id: '', location_id: '', is_active: true };
 const selectCls = 'h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm focus:outline-none focus:ring-2 focus:ring-leaf/25';
@@ -38,11 +39,12 @@ export default function UsersList() {
   const targetCompanyId = isCreate && isSuperAdmin ? formCompanyId : null;
   const editCompanyId = editing?.id ? (formCompanyId || resolveUserCompany(editing)) : null;
 
-  useEffect(() => { setPage(1); }, [filterCompanyId, statusFilter]);
+  const loc = useLocationFilter();
+  useEffect(() => { setPage(1); }, [filterCompanyId, statusFilter, loc.locationId]);
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['users', activeCompany?.id, filterCompanyId, statusFilter, page, perPage],
-    queryFn: () => api.get('/users', { params: { ...companyParams, status: statusFilter, page, per_page: perPage } }).then((r) => r.data),
+    queryKey: ['users', activeCompany?.id, filterCompanyId, statusFilter, loc.locationId, page, perPage],
+    queryFn: () => api.get('/users', { params: { ...companyParams, ...loc.params, status: statusFilter, page, per_page: perPage } }).then((r) => r.data),
     enabled: Boolean(activeCompany),
   });
   const { data: formData } = useQuery({
@@ -149,6 +151,7 @@ export default function UsersList() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
             <Filter />
+            <LocationFilter value={loc.locationId} onChange={loc.setLocationId} companyParams={companyParams} />
           <div className="flex rounded-xl border border-line p-0.5">
             {[
               { key: 'active', label: 'Active' },

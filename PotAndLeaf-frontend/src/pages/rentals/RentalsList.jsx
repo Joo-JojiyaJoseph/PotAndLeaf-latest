@@ -51,7 +51,7 @@ export default function RentalsList() {
         </div>
       </div>
 
-      <ListToolbar lf={lf} placeholder={'Search rental no. or customer…'} withSearch={true}
+      <ListToolbar lf={lf} withLocation companyParams={companyParams} placeholder={'Search rental no. or customer…'} withSearch={true}
         onExport={() => exportList({ url: '/rentals', params: { ...companyParams, status, ...lf.filters }, filename: 'rentals', columns: [['Rental no', (r) => r.rental_no], ['Customer', (r) => r.customer_name], ['Start', (r) => r.start_date], ['Expected end', (r) => r.expected_end_date], ['Rent per cycle', (r) => r.rent_per_cycle], ['Billed so far', (r) => r.billed_total], ['Deposit', (r) => r.deposit], ['Balance due', (r) => r.balance_due], ['Status', (r) => r.display_status ?? r.status]] })} />
 
       <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line">

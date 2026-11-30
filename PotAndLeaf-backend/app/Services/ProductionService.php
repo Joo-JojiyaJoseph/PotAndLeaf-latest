@@ -298,6 +298,7 @@ class ProductionService
             ->when($companyId !== null, fn ($q) => $q->forCompany($companyId))
             ->with(['outputProduct:id,sku,name', 'supervisor:id,name'])
             ->when(filled($filters['status'] ?? null), fn ($q) => $q->where('status', $filters['status']))
+            ->when(filled($filters['location_id'] ?? null), fn ($q) => $q->where('location_id', $filters['location_id']))
             ->when(filled($filters['search'] ?? null), function ($q) use ($filters) {
                 $term = '%'.trim($filters['search']).'%';
                 $q->where(fn ($w) => $w->where('order_no', 'like', $term)

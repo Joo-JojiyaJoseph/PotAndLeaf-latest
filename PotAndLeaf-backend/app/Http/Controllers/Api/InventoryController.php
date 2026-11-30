@@ -36,6 +36,15 @@ class InventoryController extends Controller
         $levels = $this->inventory->stockLevels($companyId, $filters);
         $levels->loadMissing('unit:id,short_name,name');
 
+        // One branch / godown chosen: show what that location holds instead of the company total.
+        if (filled($request->query('location_id'))) {
+            $held = \App\Models\LocationStock::query()
+                ->where('location_id', $request->query('location_id'))
+                ->whereIn('product_id', $levels->getCollection()->pluck('id'))
+                ->pluck('qty', 'product_id');
+            $levels->getCollection()->each(fn ($p) => $p->setAttribute('current_stock', (float) ($held[$p->id] ?? 0)));
+        }
+
         return $this->ok(ProductResource::collection($levels));
     }
 

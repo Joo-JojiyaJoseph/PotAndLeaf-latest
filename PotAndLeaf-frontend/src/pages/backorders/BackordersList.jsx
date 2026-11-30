@@ -52,7 +52,7 @@ export default function BackordersList() {
         </div>
       </div>
 
-      <ListToolbar lf={lf} placeholder={'Search backorder no. or customer…'} withSearch={true}
+      <ListToolbar lf={lf} withLocation companyParams={companyParams} placeholder={'Search backorder no. or customer…'} withSearch={true}
         onExport={() => exportList({ url: '/backorders', params: { ...companyParams, status, ...lf.filters }, filename: 'backorders', columns: [['Backorder no', (r) => r.order_no], ['Date', (r) => r.order_date], ['Expected', (r) => r.expected_date], ['Customer', (r) => r.customer_name], ['Items', (r) => r.items_count], ['Status', (r) => r.status]] })} />
 
       <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line">

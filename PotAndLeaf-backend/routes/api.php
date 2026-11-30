@@ -413,6 +413,7 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
         Route::delete('production/orders/{productionOrder}', [ProductionController::class, 'destroyOrder']);
 
         // Module 05 — Locations & stock transfers
+        Route::get('locations/options', [LocationController::class, 'options']);
         Route::get('locations', [LocationController::class, 'index']);
         Route::post('locations', [LocationController::class, 'store']);
         Route::put('locations/{location}', [LocationController::class, 'update']);

@@ -5,6 +5,7 @@ import { FormCompanyField, useFormCompany } from '../../components/FormCompanyFi
 import api from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import useCompanyFilter from '../../hooks/useCompanyFilter';
+import LocationFilter, { useLocationFilter } from '../../components/LocationFilter';
 import { useToast } from '../../lib/toast';
 import { Badge, Button, Card, Field, Input, Modal, Spinner, Select } from '../../components/ui';
 import { ImageUpload } from '../../components/media';
@@ -211,6 +212,7 @@ function DamageFormModal({ open, onClose }) {
 export default function DamageEntriesPage() {
   const { activeCompany, can } = useAuth();
   const { filterCompanyId, companyParams, companyHint, Filter } = useCompanyFilter();
+  const loc = useLocationFilter();
   const [modal, setModal] = useState(false);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25); // rows per page, chosen under the list
@@ -220,7 +222,7 @@ export default function DamageEntriesPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [filterCompanyId]);
+  }, [filterCompanyId, loc.locationId]);
 
   useEffect(() => {
     const t = setTimeout(() => { setPage(1); setDebounced(search.trim()); }, 300);
@@ -228,8 +230,8 @@ export default function DamageEntriesPage() {
   }, [search]);
 
   const listQ = useQuery({
-    queryKey: ['damage-entries', activeCompany?.id, filterCompanyId, page, debounced, perPage],
-    queryFn: () => api.get('/damage-entries', { params: { ...companyParams, per_page: perPage, page, search: debounced } }).then((r) => r.data),
+    queryKey: ['damage-entries', activeCompany?.id, filterCompanyId, loc.locationId, page, debounced, perPage],
+    queryFn: () => api.get('/damage-entries', { params: { ...companyParams, ...loc.params, per_page: perPage, page, search: debounced } }).then((r) => r.data),
     enabled: Boolean(activeCompany),
     keepPreviousData: true,
   });
@@ -269,6 +271,7 @@ export default function DamageEntriesPage() {
           <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search product, entry no, reason…" className="pl-9" />
         </div>
+        <LocationFilter value={loc.locationId} onChange={loc.setLocationId} companyParams={companyParams} />
         <Button
           size="sm"
           variant={movementFilter === '' ? 'primary' : 'outline'}

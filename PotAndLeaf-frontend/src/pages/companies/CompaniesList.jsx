@@ -239,15 +239,15 @@ export default function CompaniesList() {
               <p className="mt-3 line-clamp-2 text-xs text-muted">{c.description || c.address || 'No description'}</p>
               <div className="mt-3 border-t border-line pt-3" onClick={(e) => e.stopPropagation()}>
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="microlabel text-faint">Branches &amp; godowns ({(c.locations ?? []).length})</span>
+                  <span className="microlabel text-faint">Branches &amp; godowns ({(c.branches ?? []).length})</span>
                   <div className="flex gap-1">
-                    <button type="button" onClick={() => setLocModal({ open: true, companyId: c.id, initial: blankLocation('shop'), codes: (c.locations ?? []).map((l) => l.code) })} className="rounded-lg border border-line px-2 py-1 text-[11px] font-medium text-leaf hover:bg-leaf-soft">+ Branch</button>
-                    <button type="button" onClick={() => setLocModal({ open: true, companyId: c.id, initial: blankLocation('godown'), codes: (c.locations ?? []).map((l) => l.code) })} className="rounded-lg border border-line px-2 py-1 text-[11px] font-medium text-leaf hover:bg-leaf-soft">+ Godown</button>
+                    <button type="button" onClick={() => setLocModal({ open: true, companyId: c.id, initial: blankLocation('shop'), codes: (c.branches ?? []).map((l) => l.code) })} className="rounded-lg border border-line px-2 py-1 text-[11px] font-medium text-leaf hover:bg-leaf-soft">+ Branch</button>
+                    <button type="button" onClick={() => setLocModal({ open: true, companyId: c.id, initial: blankLocation('godown'), codes: (c.branches ?? []).map((l) => l.code) })} className="rounded-lg border border-line px-2 py-1 text-[11px] font-medium text-leaf hover:bg-leaf-soft">+ Godown</button>
                   </div>
                 </div>
-                {(c.locations ?? []).length === 0 ? <p className="text-xs text-muted">None yet.</p> : (
+                {(c.branches ?? []).length === 0 ? <p className="text-xs text-muted">None yet.</p> : (
                   <ul className="max-h-28 space-y-1 overflow-y-auto">
-                    {c.locations.map((l) => (
+                    {c.branches.map((l) => (
                       <li key={l.id} className={`flex flex-wrap items-center gap-1.5 text-xs ${l.is_active ? '' : 'opacity-60'}`}>
                         <span className="min-w-0 max-w-full truncate font-medium">{l.name}</span>
                         <Badge tone={l.type === 'godown' ? 'default' : 'info'}>{l.type === 'godown' ? 'Godown' : 'Branch'}</Badge>

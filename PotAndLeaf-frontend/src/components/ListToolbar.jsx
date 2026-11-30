@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowDownTrayIcon, ArrowUpTrayIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { Button, Input, Select, Spinner } from './ui';
 import { addCalendarDays, todayISO } from '../lib/format';
+import LocationFilter from './LocationFilter';
 
 /*
  * One toolbar for every list: search, a date filter with plain choices,
@@ -43,32 +44,33 @@ export function useListFilters({ perPage = 25 } = {}) {
   const [preset, setPreset] = useState('all');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [locationId, setLocationId] = useState('');
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState(perPage);
 
   useEffect(() => { const t = setTimeout(() => setDebounced(search.trim()), 300); return () => clearTimeout(t); }, [search]);
-  useEffect(() => { setPage(1); }, [debounced, from, to, rows]);
+  useEffect(() => { setPage(1); }, [debounced, from, to, rows, locationId]);
 
   const choosePreset = (p) => {
     setPreset(p);
     if (p !== 'custom') { const [f, t] = presetRange(p); setFrom(f); setTo(t); }
   };
-  const clear = () => { setSearch(''); choosePreset('all'); };
+  const clear = () => { setSearch(''); choosePreset('all'); setLocationId(''); };
 
-  const filters = { ...(debounced && { search: debounced }), ...(from && { from }), ...(to && { to }) };
+  const filters = { ...(debounced && { search: debounced }), ...(from && { from }), ...(to && { to }), ...(locationId && { location_id: locationId }) };
 
   return {
-    search, setSearch, preset, choosePreset, from, setFrom, to, setTo, page, setPage, clear,
+    locationId, setLocationId, search, setSearch, preset, choosePreset, from, setFrom, to, setTo, page, setPage, clear,
     // Rows per page, chosen under the list (Pagination onPerPage={lf.setPerPage}).
     perPage: rows, setPerPage: setRows,
     filters,
     params: { ...filters, page, per_page: rows },
-    key: [debounced, from, to, page, rows],
-    active: Boolean(debounced || from || to),
+    key: [debounced, from, to, page, rows, locationId],
+    active: Boolean(debounced || from || to || locationId),
   };
 }
 
-export function ListToolbar({ lf, placeholder = 'Search…', withSearch = true, withDates = true, onExport, onImport, children }) {
+export function ListToolbar({ lf, placeholder = 'Search…', withSearch = true, withDates = true, withLocation = false, companyParams, onExport, onImport, children }) {
   const [exporting, setExporting] = useState(false);
   async function runExport() {
     setExporting(true);
@@ -97,6 +99,7 @@ export function ListToolbar({ lf, placeholder = 'Search…', withSearch = true, 
           <Input type="date" value={lf.to} onChange={(e) => lf.setTo(e.target.value)} className="h-10 w-36" aria-label="To date" />
         </div>
       )}
+      {withLocation && <LocationFilter value={lf.locationId} onChange={lf.setLocationId} companyParams={companyParams} />}
       {children}
       {lf.active && (
         <button type="button" onClick={lf.clear} className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink">

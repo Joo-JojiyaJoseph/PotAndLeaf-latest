@@ -72,8 +72,9 @@ Every list (sales, purchases, returns, orders, rentals, receipts, payments and m
 1. **Search box** — type a bill number, customer or supplier name.
 2. **Date choice** — All dates, Today, Yesterday, Last 7 days, This month, Last month, or **Pick dates…** to type your own from–to dates.
 3. **Status tabs** — All, Draft, Confirmed, Cancelled (names change by screen).
-4. **Clear filters** — appears when a filter is on; click it to see everything again.
-5. **Export** — downloads everything that matches your filters (all pages, not just the one on screen) as a CSV file that opens in Excel.
+4. **Branch / godown** — pick one branch or godown to see only its records, or leave **All branches & godowns**. Head office (super admin) sees every company's branches and godowns, each shown with its company name; choosing a company in the Company box narrows the list to that company's. This filter is on Products (Stock then shows what that branch or godown holds), Users (people who work at that branch or godown), Sales, Purchases, Sales returns, Rentals, Backorders, Stock counts, Production, Damage entries, Batches, Stock levels (shows what that branch or godown holds) and Reports. Lists whose records do not belong to a branch (customers, suppliers, receipts, payments, purchase orders, purchase returns, bulk splits, transfers between companies) do not have it.
+5. **Clear filters** — appears when a filter is on; click it to see everything again.
+6. **Export** — downloads everything that matches your filters (all pages, not just the one on screen) as a CSV file that opens in Excel.
 
 ![Date filter on the Sales list](img/48-date-filter.jpg#1503x630)
 
@@ -808,8 +809,8 @@ Some branches also do landscaping work (design and planting at a customer's site
 1. **New project.** Click **New project**: title, landscape branch, customer, phone, site address and area, and the **category** — Outdoor landscaping, Indoor landscaping, Contract planting, Garden modification, Lawn, Irrigation, Maintenance, Design or Other. Click the project's name to open it.
 2. **Estimate** tab → **Make estimate.** Enter the **total sq ft** and **rate per sq ft** (the work charge is worked out), then add each **plant** (which plant, number, rate) and any **material**. Add the **planting cost**, **service charge**, other charges and **GST %**. The **discount** is taken off the total *after* GST. The sums show as you type. Save.
 3. **Print** the estimate, or **Send on WhatsApp** (needs the customer's phone and WhatsApp enabled). Sending makes the project **Quoted**.
-4. **Change the price?** On a sent estimate click **Revise** — it opens a copy as the next revision (R2, R3…) where you can change quantities, rates or the discount. The older one is marked *Replaced* and stays as a record. A draft can simply be edited or deleted.
-5. **Client approved** on the revision the client accepted. The other revisions close and a **work order** is made (WO number, date, terms).
+4. **Change the price?** Each job has **one estimate** — no revisions. Click **Edit** to change quantities, rates or the discount, then **Send again**. It can be edited any time until the client approves. A draft can also be deleted.
+5. **Client approved** when the client accepts. A **work order** is made (WO number, date, terms) and the estimate is locked.
 6. **Work order** tab: set the advance received, start and end dates, and edit the terms. **Print for client to sign**.
 7. **Daily work:** there is one place for it — **Landscape Projects → Daily work** (see 5.5). On the project, **Start work — enter day 1** (later **Enter today's work**) opens that sheet with this project already added. Saving the first day starts the job. The project's **Daily work** tab only shows what the sheet brought to this job.
 8. **Work finished** (on the project's Daily work tab) closes the job; no more days can be added.
@@ -824,7 +825,7 @@ Note: the daily labour and expenses here are for the job's profit report; they a
 
 1. Choose the **date** and the **landscape branch**. The **opening cash balance** is the previous day's closing balance (type it the first time).
 2. For each **site** visited: pick the **linked project** if it is one (party, work type and sq ft fill in), or just type the party name for a visit or service. Add the **workers** with their **daily wage**, **cash payments** (food, petrol, bus…), **materials used**, **work status**, **bill amount** and **cash received** (balance is worked out). **Add site** for more than three; the print puts three side by side.
-3. At the bottom add **other receipts** and **other payments**. Summary: opening balance + cash receipts (cash received on sites + other receipts) − cash payments (site payments + other payments) = **closing cash balance**. Workers' wages and materials are not counted as cash paid, as on the paper sheet.
+3. At the bottom add **other receipts** and **other payments**. Summary: opening balance + cash receipts (cash received on sites + other receipts) − cash payments (**workers' wages** + site payments + other payments) = **closing cash balance**. The Summary shows the wages line so the total can be checked. Materials used are not cash paid. One project appears **once** per day's sheet — pick it again and it is not offered; if the same project is saved twice, the entries are merged. Sheets saved earlier keep their old totals until you open and Save them again.
 4. **Save.** For a site linked to a project, the wages (labour), cash payments and materials go into that project's day-wise cost, and an approved job becomes *in progress*. Saving the same day again replaces those lines.
 5. **Print** gives the filled sheet; **Print blank sheet** an empty one. Click a row under *Recent statements* to open an earlier day.
 

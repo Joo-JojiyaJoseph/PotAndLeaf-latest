@@ -7,6 +7,7 @@ import api from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { defaultCreateCompanyId } from '../../lib/recordCompany';
 import useCompanyFilter from '../../hooks/useCompanyFilter';
+import LocationFilter, { useLocationFilter } from '../../components/LocationFilter';
 import { Badge, Button, Card, Input, Spinner, StatCard } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../lib/format';
 import Pagination from '../../components/Pagination';
@@ -248,6 +249,7 @@ export default function InventoryList() {
   const { can, companyId, isSuperAdmin } = useAuth();
   const reorderCompanyId = defaultCreateCompanyId({ filterCompanyId, companyId: isSuperAdmin ? '' : companyId });
   const reorderPath = reorderCompanyId && isSuperAdmin ? `/purchase-orders/reorder?company_id=${reorderCompanyId}` : '/purchase-orders/reorder';
+  const loc = useLocationFilter();
   const [tab, setTab] = useState('levels');
   const [ledgerProductId, setLedgerProductId] = useState('');
 
@@ -271,6 +273,7 @@ export default function InventoryList() {
         </div>
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
           <Filter />
+          {tab === 'levels' && <LocationFilter value={loc.locationId} onChange={loc.setLocationId} companyParams={companyParams} />}
           {can('po.create') && (
             <Link to={reorderPath}>
               <Button variant="outline" size="sm"><SparklesIcon className="size-4" /> Reorder report</Button>
@@ -286,7 +289,7 @@ export default function InventoryList() {
           </button>
         ))}
       </div>
-      {tab === 'levels' && <LevelsTab onViewLedger={openLedger} companyParams={companyParams} />}
+      {tab === 'levels' && <LevelsTab onViewLedger={openLedger} companyParams={{ ...companyParams, ...loc.params }} />}
       {tab === 'ledger' && <InventoryLedgerTab key={`${ledgerProductId}-${filterCompanyId}`} initialProductId={ledgerProductId} companyParams={companyParams} />}
       {tab === 'valuation' && <ValuationTab companyParams={companyParams} />}
       {tab === 'movement' && <MovementTab companyParams={companyParams} />}

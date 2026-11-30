@@ -55,7 +55,7 @@ export default function SalesList() {
         }
       />
 
-      <ListToolbar lf={lf} placeholder={'Search bill no. or customer…'} withSearch={true}
+      <ListToolbar lf={lf} withLocation companyParams={companyParams} placeholder={'Search bill no. or customer…'} withSearch={true}
         onExport={() => exportList({ url: '/sales', params: { ...companyParams, ...tabParams, ...lf.filters }, filename: 'sales', columns: [['Bill no', (r) => r.sale_no], ['Date', (r) => r.sale_date], ['Customer', (r) => r.customer_name], ['Payment', (r) => r.payment_mode], ['Before GST', (r) => r.subtotal], ['GST', (r) => r.tax_total], ['Total', (r) => r.grand_total], ['Paid', (r) => r.amount_paid], ['Balance', (r) => r.balance], ['Status', (r) => r.status]] })} />
 
       <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line">

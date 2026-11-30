@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import LocationFilter, { useLocationFilter } from '../../components/LocationFilter';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -49,6 +50,7 @@ export default function ProductsList() {
   }, [search]);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(24); // rows per page, chosen under the list
+  const loc = useLocationFilter();
   const [status, setStatus] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [lowOnly, setLowOnly] = useState(false);
@@ -74,10 +76,11 @@ export default function ProductsList() {
   })();
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['products', activeCompany?.id, filterCompanyId, debounced, page, status, categoryId, lowOnly, perPage],
+    queryKey: ['products', activeCompany?.id, filterCompanyId, debounced, page, status, categoryId, lowOnly, perPage, loc.locationId],
     queryFn: () => api.get('/products', {
       params: {
         ...companyParams,
+        ...loc.params,
         search: debounced,
         per_page: perPage,
         page,
@@ -169,6 +172,7 @@ export default function ProductsList() {
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
         </Select>
+        <LocationFilter value={loc.locationId} onChange={(v) => { loc.setLocationId(v); setPage(1); }} companyParams={companyParams} />
         <label className="flex items-center gap-2 text-sm text-muted">
           <input
             type="checkbox"

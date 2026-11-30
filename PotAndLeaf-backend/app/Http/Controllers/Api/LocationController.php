@@ -36,6 +36,26 @@ class LocationController extends Controller
         ));
     }
 
+    /**
+     * Branch / godown choices for the filter on every list. Open to any signed-in user of the
+     * company; a super admin gets every company's locations (company_id=all) or one company's.
+     */
+    public function options(Request $request): JsonResponse
+    {
+        $companyId = $this->listCompanyId($request);
+        $rows = Location::query()
+            ->when($companyId !== null, fn ($q) => $q->forCompany($companyId))
+            ->with('company:id,name')
+            ->orderBy('company_id')->orderByDesc('is_default')->orderBy('name')
+            ->get()
+            ->map(fn ($l) => [
+                'id' => $l->id, 'name' => $l->name, 'type' => $l->type, 'is_default' => (bool) $l->is_default, 'is_active' => (bool) $l->is_active,
+                'company_id' => $l->company_id, 'company' => $l->company?->name,
+            ]);
+
+        return $this->ok($rows);
+    }
+
     public function store(StoreLocationRequest $request): JsonResponse
     {
         $company = $this->company($request);

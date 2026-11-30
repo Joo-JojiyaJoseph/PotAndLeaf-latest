@@ -8,6 +8,7 @@ import api from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatCurrency } from '../../lib/format';
 import useCompanyFilter from '../../hooks/useCompanyFilter';
+import LocationFilter, { useLocationFilter } from '../../components/LocationFilter';
 import { Badge, Button, Card, Spinner, PageHeader } from '../../components/ui';
 import { Barcode, printBarcodeLabel } from '../../components/Barcode';
 import { printBarcodeSheet } from '../../lib/barcodeSheet';
@@ -34,13 +35,14 @@ export default function BatchesPage() {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const [filter, setFilter] = useState(searchParams.get('q') ?? '');
+  const loc = useLocationFilter();
   const [batchNo, setBatchNo] = useState('');
   const [barcode, setBarcode] = useState('');
   const [status, setStatus] = useState('in_stock');
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['inventory-batches', activeCompany?.id, companyParams, batchNo, barcode, status],
-    queryFn: () => api.get('/inventory/batches', { params: { ...companyParams, batch_no: batchNo || undefined, barcode: barcode || undefined, status } }).then((r) => r.data.data),
+    queryKey: ['inventory-batches', activeCompany?.id, companyParams, loc.locationId, batchNo, barcode, status],
+    queryFn: () => api.get('/inventory/batches', { params: { ...companyParams, ...loc.params, batch_no: batchNo || undefined, barcode: barcode || undefined, status } }).then((r) => r.data.data),
     enabled: Boolean(activeCompany),
   });
 
@@ -59,7 +61,7 @@ export default function BatchesPage() {
     return [b.product, b.sku, b.barcode, b.batch_no, b.source].some((v) => String(v ?? '').toLowerCase().includes(q));
   });
   const untracked = data?.untracked ?? [];
-  const { pageRows, meta, setPage } = usePaged(batches, 25, `${filter}|${batchNo}|${barcode}|${status}|${JSON.stringify(companyParams)}`);
+  const { pageRows, meta, setPage } = usePaged(batches, 25, `${filter}|${batchNo}|${barcode}|${status}|${loc.locationId}|${JSON.stringify(companyParams)}`);
 
   function printAll() {
     const labels = [];
@@ -116,6 +118,7 @@ export default function BatchesPage() {
 
       <div className="flex flex-wrap items-center gap-2">
         <Filter />
+        <LocationFilter value={loc.locationId} onChange={loc.setLocationId} companyParams={companyParams} />
         <input value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="Batch no." className="h-10 w-36 rounded-xl border border-line bg-surface px-3 text-sm" />
         <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="Barcode" className="h-10 w-36 rounded-xl border border-line bg-surface px-3 text-sm" />
         <select value={status} onChange={(e) => setStatus(e.target.value)} className="h-10 rounded-xl border border-line bg-surface px-3 text-sm">

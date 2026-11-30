@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useCompanyFilter } from '../../hooks/useCompanyFilter';
 import { useToast } from '../../lib/toast';
 import { Card, StatCard, Spinner, Badge, Select, Button, Input } from '../../components/ui';
+import LocationFilter from '../../components/LocationFilter';
 import { addCalendarDays, formatCurrency, formatDate, todayISO } from '../../lib/format';
 import { downloadWithParams } from '../../lib/pdfDownload';
 import AccountingReportPanels from './AccountingReportPanels';
@@ -490,12 +491,9 @@ export default function ReportsPage() {
 
   const ActiveIcon = activeMeta.icon;
 
-  // Each company has one location, so the branch filter only appears if old data still has several.
-  const branchFilter = (show) => show && filterCompanyId !== 'all' && locations.length > 1 ? (
-    <Select value={locationId} onChange={(e) => setLocationId(e.target.value)} className={selectCls}>
-      <option value="">All branches</option>
-      {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-    </Select>
+  // Branch / godown filter: one company's locations, or every company's when "All companies" is chosen.
+  const branchFilter = (show) => show ? (
+    <LocationFilter value={locationId} onChange={setLocationId} companyParams={companyParams} className="w-56" />
   ) : null;
 
   const subtitle = `Business summary and insights for ${isSuperAdmin ? viewingCompany : activeCompany?.name}${user?.name ? ` · ${user.name}` : ''}`;

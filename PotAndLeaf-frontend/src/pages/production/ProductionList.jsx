@@ -12,6 +12,7 @@ import { useConfirm } from '../../lib/confirm';
 import { useToast } from '../../lib/toast';
 import { apiMessage } from '../../lib/formErrors';
 import Pagination from '../../components/Pagination';
+import LocationFilter, { useLocationFilter } from '../../components/LocationFilter';
 import { exportList } from '../../lib/exportList';
 
 const statusTone = { draft: 'inactive', in_progress: 'warning', completed: 'active', cancelled: 'blocked' };
@@ -25,6 +26,7 @@ export default function ProductionList() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const toast = useToast();
+  const loc = useLocationFilter();
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -37,8 +39,8 @@ export default function ProductionList() {
   }, [search]);
 
   const ordersQ = useQuery({
-    queryKey: ['production-orders', activeCompany?.id, filterCompanyId, status, debounced, page, perPage],
-    queryFn: () => api.get('/production/orders', { params: { ...companyParams, status: status || undefined, search: debounced || undefined, page, per_page: perPage } }).then((r) => r.data),
+    queryKey: ['production-orders', activeCompany?.id, filterCompanyId, status, debounced, page, perPage, loc.locationId],
+    queryFn: () => api.get('/production/orders', { params: { ...companyParams, ...loc.params, status: status || undefined, search: debounced || undefined, page, per_page: perPage } }).then((r) => r.data),
     placeholderData: (prev) => prev,
     enabled: Boolean(activeCompany),
   });
@@ -69,7 +71,7 @@ export default function ProductionList() {
     // Every matching order, not only the page on screen.
     exportList({
       url: '/production/orders',
-      params: { ...companyParams, status: status || undefined, search: debounced || undefined },
+      params: { ...companyParams, ...loc.params, status: status || undefined, search: debounced || undefined },
       filename: 'production',
       columns: [
         ['No', (o) => o.order_no], ['Date', (o) => o.order_date], ['Product', (o) => o.output_product],
@@ -110,6 +112,7 @@ export default function ProductionList() {
           <option value="completed">Completed</option>
           <option value="cancelled">Cancelled</option>
         </Select>
+        <LocationFilter value={loc.locationId} onChange={(v) => { loc.setLocationId(v); setPage(1); }} companyParams={companyParams} />
         <Button variant="outline" size="sm" onClick={exportOrders} disabled={orders.length === 0}>
           <ArrowDownTrayIcon className="size-4" /> Export CSV
         </Button>

@@ -102,18 +102,38 @@ class LandscapeStatementController extends Controller
                 'project_id' => $s['project_id'] ?? null, 'party_name' => trim((string) ($s['party_name'] ?? '')), 'work_type' => trim((string) ($s['work_type'] ?? '')),
                 'sqft' => isset($s['sqft']) && $s['sqft'] !== '' ? (float) $s['sqft'] : null,
                 'workers' => collect($s['workers'] ?? [])->map(fn ($w) => ['name' => trim((string) ($w['name'] ?? '')), 'wage' => round((float) ($w['wage'] ?? 0), 2)])->filter(fn ($w) => $w['name'] !== '')->values()->all(),
+                'workers_total' => 0.0,
                 'payments' => $payments, 'payments_total' => $sum($payments), 'materials' => $materials, 'materials_total' => $sum($materials),
                 'work_status' => trim((string) ($s['work_status'] ?? '')), 'bill_amount' => $bill, 'cash_received' => $cash, 'balance' => round($bill - $cash, 2),
             ];
             if (! $payments && ! $materials && ! $site['workers'] && ! $bill && ! $cash && ($site['project_id'] || ($site['party_name'] === '' && $site['work_status'] === ''))) {
                 continue; // an empty column, or an active project nothing happened on today
             }
-            $sites[] = $site;
+            $site['workers_total'] = round(collect($site['workers'])->sum('wage'), 2);
+            // The same project is one site on the sheet: merge repeats instead of listing it twice.
+            $at = $site['project_id'] ? collect($sites)->search(fn ($x) => $x['project_id'] === $site['project_id']) : false;
+            if ($at === false) {
+                $sites[] = $site;
+                continue;
+            }
+            $m = $sites[$at];
+            foreach (['workers', 'payments', 'materials'] as $k) {
+                $m[$k] = array_values(array_merge($m[$k], $site[$k]));
+            }
+            $m['workers_total'] = round($m['workers_total'] + $site['workers_total'], 2);
+            $m['payments_total'] = round($m['payments_total'] + $site['payments_total'], 2);
+            $m['materials_total'] = round($m['materials_total'] + $site['materials_total'], 2);
+            $m['bill_amount'] = round($m['bill_amount'] + $site['bill_amount'], 2);
+            $m['cash_received'] = round($m['cash_received'] + $site['cash_received'], 2);
+            $m['balance'] = round($m['bill_amount'] - $m['cash_received'], 2);
+            $m['work_status'] = $m['work_status'] !== '' ? $m['work_status'] : $site['work_status'];
+            $sites[$at] = $m;
         }
         $otherR = $lines($data['other_receipts'] ?? []);
         $otherP = $lines($data['other_payments'] ?? []);
         $receipts = round(collect($sites)->sum('cash_received') + $sum($otherR), 2);
-        $payments = round(collect($sites)->sum('payments_total') + $sum($otherP), 2);
+        // total cash paid out = workers' wages + cash paid for the work + other payments
+        $payments = round(collect($sites)->sum(fn ($x) => $x['payments_total'] + $x['workers_total']) + $sum($otherP), 2);
         $opening = round((float) ($data['opening_balance'] ?? 0), 2);
 
         $st = DB::transaction(function () use ($request, $companyId, $data, $sites, $otherR, $otherP, $receipts, $payments, $opening) {

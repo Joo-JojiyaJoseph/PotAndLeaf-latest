@@ -15,6 +15,18 @@ const sumOf = (rows) => (rows ?? []).reduce((t, r) => t + num(r.amount), 0);
 const blankLine = () => ({ name: '', amount: '' });
 const blankSite = () => ({ project_id: '', party_name: '', work_type: '', sqft: '', workers: [blankLine()], payments: [blankLine(), blankLine()], materials: [blankLine()], work_status: '', bill_amount: '', cash_received: '' });
 // A new day starts with one column for every job that is running, so you only fill in what happened.
+// One project = one site on a day's sheet: repeats are folded into the first.
+const mergeSites = (sites) => {
+  const out = [];
+  for (const s of sites) {
+    const at = s.project_id ? out.findIndex((x) => x.project_id === s.project_id) : -1;
+    if (at < 0) { out.push(s); continue; }
+    const m = out[at];
+    const keep = (rows) => rows.filter((r) => r.name || num(r.amount));
+    out[at] = { ...m, workers: [...keep(m.workers), ...keep(s.workers), blankLine()], payments: [...keep(m.payments), ...keep(s.payments), blankLine()], materials: [...keep(m.materials), ...keep(s.materials), blankLine()], bill_amount: num(m.bill_amount) + num(s.bill_amount) || '', cash_received: num(m.cash_received) + num(s.cash_received) || '', work_status: m.work_status || s.work_status };
+  }
+  return out;
+};
 const activeSites = (d) => {
   const act = (d?.projects ?? []).filter((p) => ['approved', 'in_progress'].includes(p.status));
   return act.length ? act.map((p) => ({ ...blankSite(), project_id: p.id, party_name: p.party, work_type: p.work_type, sqft: p.sqft ?? '' })) : [blankSite()];
@@ -49,8 +61,8 @@ export default function LandscapeDailyPage() {
     if (!d) return;
     const st = d.statement;
     setForm(st
-      ? { opening_balance: st.opening_balance, notes: st.notes ?? '', sites: st.sites.length ? st.sites.map((s) => ({ ...blankSite(), ...s, project_id: s.project_id ?? '', sqft: s.sqft ?? '', workers: [...s.workers.map((w) => (typeof w === 'string' ? { name: w, amount: '' } : { name: w.name, amount: w.wage || '' })), blankLine()], payments: [...s.payments, blankLine()], materials: [...s.materials, blankLine()] })).concat(activeSites(d).filter((a) => a.project_id && !st.sites.some((x) => x.project_id === a.project_id))) : [blankSite()], other_receipts: [...st.other_receipts, blankLine()], other_payments: [...st.other_payments, blankLine()] }
-      : { opening_balance: d.opening_from_previous, notes: '', sites: activeSites(d),  other_receipts: [blankLine(), blankLine()], other_payments: [blankLine(), blankLine()] });
+      ? { opening_balance: st.opening_balance, notes: st.notes ?? '', sites: st.sites.length ? mergeSites(st.sites.map((s) => ({ ...blankSite(), ...s, project_id: s.project_id ?? '', sqft: s.sqft ?? '', workers: [...s.workers.map((w) => (typeof w === 'string' ? { name: w, amount: '' } : { name: w.name, amount: w.wage || '' })), blankLine()], payments: [...s.payments, blankLine()], materials: [...s.materials, blankLine()] })).concat(activeSites(d).filter((a) => a.project_id && !st.sites.some((x) => x.project_id === a.project_id)))) : [blankSite()], other_receipts: [...st.other_receipts, blankLine()], other_payments: [...st.other_payments, blankLine()] }
+      : { opening_balance: d.opening_from_previous, notes: '', sites: mergeSites(activeSites(d)),  other_receipts: [blankLine(), blankLine()], other_payments: [blankLine(), blankLine()] });
     setDirty(false);
   }, [d]);
 
@@ -61,6 +73,7 @@ export default function LandscapeDailyPage() {
     const p = d.projects?.find((x) => x.id === wantProject);
     if (has || !p) { if (form.__added !== wantProject) setForm((f) => ({ ...f, __added: wantProject })); return; }
     setForm((f) => {
+      if (f.sites.some((s) => s.project_id === wantProject)) return { ...f, __added: wantProject };
       const blank = f.sites.findIndex((s) => !s.project_id && !s.party_name && !s.payments.some((r) => r.name) && !s.workers.some((r) => r.name));
       const site = { ...blankSite(), project_id: p.id, party_name: p.party, work_type: p.work_type, sqft: p.sqft ?? '' };
       return { ...f, __added: wantProject, sites: blank >= 0 ? f.sites.map((s, k) => (k === blank ? site : s)) : [...f.sites, site] };
@@ -89,13 +102,14 @@ export default function LandscapeDailyPage() {
   const totals = useMemo(() => {
     if (!form) return null;
     const receipts = form.sites.reduce((t, s) => t + num(s.cash_received), 0) + sumOf(form.other_receipts);
-    const payments = form.sites.reduce((t, s) => t + sumOf(s.payments), 0) + sumOf(form.other_payments);
-    return { receipts, payments, closing: num(form.opening_balance) + receipts - payments };
+    const wages = form.sites.reduce((t, s) => t + sumOf(s.workers), 0);
+    const payments = wages + form.sites.reduce((t, s) => t + sumOf(s.payments), 0) + sumOf(form.other_payments);
+    return { receipts, wages, payments, closing: num(form.opening_balance) + receipts - payments };
   }, [form]);
 
   const locName = divisions.find((x) => x.id === locationId)?.name;
   const canEdit = can('landscape.manage');
-  const printable = () => ({ company: activeCompany, location: locName, statement: { date, opening_balance: num(form.opening_balance), total_receipts: totals.receipts, total_payments: totals.payments, closing_balance: totals.closing, other_receipts: form.other_receipts.filter((r) => r.name || num(r.amount)), other_payments: form.other_payments.filter((r) => r.name || num(r.amount)), sites: form.sites.map((s) => ({ ...s, workers: s.workers.filter((w) => w.name).map((w) => w.name), payments: s.payments.filter((r) => r.name || num(r.amount)), payments_total: sumOf(s.payments), materials: s.materials.filter((r) => r.name || num(r.amount)), sqft: s.sqft === '' ? null : num(s.sqft), bill_amount: num(s.bill_amount), cash_received: num(s.cash_received), balance: num(s.bill_amount) - num(s.cash_received) })) } });
+  const printable = () => ({ company: activeCompany, location: locName, statement: { date, opening_balance: num(form.opening_balance), total_receipts: totals.receipts, total_payments: totals.payments, closing_balance: totals.closing, other_receipts: form.other_receipts.filter((r) => r.name || num(r.amount)), other_payments: form.other_payments.filter((r) => r.name || num(r.amount)), sites: form.sites.map((s) => ({ ...s, workers: s.workers.filter((w) => w.name).map((w) => w.name), payments: s.payments.filter((r) => r.name || num(r.amount)), payments_total: sumOf(s.payments), workers_total: sumOf(s.workers), materials: s.materials.filter((r) => r.name || num(r.amount)), sqft: s.sqft === '' ? null : num(s.sqft), bill_amount: num(s.bill_amount), cash_received: num(s.cash_received), balance: num(s.bill_amount) - num(s.cash_received) })) } });
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
@@ -124,7 +138,7 @@ export default function LandscapeDailyPage() {
               <Card key={i} className="space-y-3 p-4">
                 <div className="flex items-center justify-between"><span className="microlabel text-faint">Site {i + 1}</span>
                   {canEdit && form.sites.length > 1 && <button type="button" aria-label="Remove site" className="rounded-lg p-1 text-muted hover:bg-paper hover:text-danger" onClick={() => edit((f) => ({ ...f, sites: f.sites.filter((_, k) => k !== i) }))}><TrashIcon className="size-4" /></button>}</div>
-                <Field label="Project / job"><Select value={s.project_id} onChange={(e) => pickProject(i, e.target.value)} disabled={!canEdit}><option value="">Not a project — just a visit / service</option>{(d?.projects ?? []).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</Select></Field>
+                <Field label="Project / job"><Select value={s.project_id} onChange={(e) => pickProject(i, e.target.value)} disabled={!canEdit}><option value="">Not a project — just a visit / service</option>{(d?.projects ?? []).filter((p) => p.id === s.project_id || !form.sites.some((x) => x.project_id === p.id)).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</Select></Field>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Field label="Party name"><Input disabled={!canEdit} value={s.party_name} onChange={(e) => setSite(i, { party_name: e.target.value })} /></Field>
                   <Field label="Work type"><Input disabled={!canEdit} value={s.work_type} onChange={(e) => setSite(i, { work_type: e.target.value })} placeholder="Service, site visit…" /></Field>
@@ -161,7 +175,8 @@ export default function LandscapeDailyPage() {
               <table className="w-full text-sm"><tbody>
                 <tr><td className="py-1">Opening balance</td><td className="tnum py-1 text-right">{formatCurrency(num(form.opening_balance))}</td></tr>
                 <tr><td className="py-1">Total cash receipt</td><td className="tnum py-1 text-right">{formatCurrency(totals.receipts)}</td></tr>
-                <tr><td className="py-1">Total cash payments</td><td className="tnum py-1 text-right">{formatCurrency(totals.payments)}</td></tr>
+                <tr><td className="py-1">Workers' wages <span className="text-xs text-faint">(included below)</span></td><td className="tnum py-1 text-right">{formatCurrency(totals.wages)}</td></tr>
+                <tr><td className="py-1">Total cash payments <span className="text-xs text-faint">(wages + work + other)</span></td><td className="tnum py-1 text-right">{formatCurrency(totals.payments)}</td></tr>
                 <tr className="border-t border-line font-semibold"><td className="py-1.5">Closing cash balance</td><td className={classNames('tnum py-1.5 text-right', totals.closing < 0 && 'text-danger')}>{formatCurrency(totals.closing)}</td></tr>
               </tbody></table>
             </Card>
