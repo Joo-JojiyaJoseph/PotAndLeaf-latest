@@ -14,6 +14,11 @@ const num = (v) => Number(v) || 0;
 const sumOf = (rows) => (rows ?? []).reduce((t, r) => t + num(r.amount), 0);
 const blankLine = () => ({ name: '', amount: '' });
 const blankSite = () => ({ project_id: '', party_name: '', work_type: '', sqft: '', workers: [blankLine()], payments: [blankLine(), blankLine()], materials: [blankLine()], work_status: '', bill_amount: '', cash_received: '' });
+// A new day starts with one column for every job that is running, so you only fill in what happened.
+const activeSites = (d) => {
+  const act = (d?.projects ?? []).filter((p) => ['approved', 'in_progress'].includes(p.status));
+  return act.length ? act.map((p) => ({ ...blankSite(), project_id: p.id, party_name: p.party, work_type: p.work_type, sqft: p.sqft ?? '' })) : [blankSite()];
+};
 const STATUSES = ['Site visit', 'Started', 'In progress', 'Finish', 'Service'];
 
 /** The paper "Daily Work Statement — Landscape", on screen. */
@@ -44,8 +49,8 @@ export default function LandscapeDailyPage() {
     if (!d) return;
     const st = d.statement;
     setForm(st
-      ? { opening_balance: st.opening_balance, notes: st.notes ?? '', sites: st.sites.length ? st.sites.map((s) => ({ ...blankSite(), ...s, project_id: s.project_id ?? '', sqft: s.sqft ?? '', workers: [...s.workers.map((w) => (typeof w === 'string' ? { name: w, amount: '' } : { name: w.name, amount: w.wage || '' })), blankLine()], payments: [...s.payments, blankLine()], materials: [...s.materials, blankLine()] })) : [blankSite()], other_receipts: [...st.other_receipts, blankLine()], other_payments: [...st.other_payments, blankLine()] }
-      : { opening_balance: d.opening_from_previous, notes: '', sites: [blankSite()], other_receipts: [blankLine(), blankLine()], other_payments: [blankLine(), blankLine()] });
+      ? { opening_balance: st.opening_balance, notes: st.notes ?? '', sites: st.sites.length ? st.sites.map((s) => ({ ...blankSite(), ...s, project_id: s.project_id ?? '', sqft: s.sqft ?? '', workers: [...s.workers.map((w) => (typeof w === 'string' ? { name: w, amount: '' } : { name: w.name, amount: w.wage || '' })), blankLine()], payments: [...s.payments, blankLine()], materials: [...s.materials, blankLine()] })).concat(activeSites(d).filter((a) => a.project_id && !st.sites.some((x) => x.project_id === a.project_id))) : [blankSite()], other_receipts: [...st.other_receipts, blankLine()], other_payments: [...st.other_payments, blankLine()] }
+      : { opening_balance: d.opening_from_previous, notes: '', sites: activeSites(d),  other_receipts: [blankLine(), blankLine()], other_payments: [blankLine(), blankLine()] });
     setDirty(false);
   }, [d]);
 
@@ -119,7 +124,7 @@ export default function LandscapeDailyPage() {
               <Card key={i} className="space-y-3 p-4">
                 <div className="flex items-center justify-between"><span className="microlabel text-faint">Site {i + 1}</span>
                   {canEdit && form.sites.length > 1 && <button type="button" aria-label="Remove site" className="rounded-lg p-1 text-muted hover:bg-paper hover:text-danger" onClick={() => edit((f) => ({ ...f, sites: f.sites.filter((_, k) => k !== i) }))}><TrashIcon className="size-4" /></button>}</div>
-                <Field label="Linked project (optional)"><Select value={s.project_id} onChange={(e) => pickProject(i, e.target.value)} disabled={!canEdit}><option value="">Not a project — just a visit / service</option>{(d?.projects ?? []).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</Select></Field>
+                <Field label="Project / job"><Select value={s.project_id} onChange={(e) => pickProject(i, e.target.value)} disabled={!canEdit}><option value="">Not a project — just a visit / service</option>{(d?.projects ?? []).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</Select></Field>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Field label="Party name"><Input disabled={!canEdit} value={s.party_name} onChange={(e) => setSite(i, { party_name: e.target.value })} /></Field>
                   <Field label="Work type"><Input disabled={!canEdit} value={s.work_type} onChange={(e) => setSite(i, { work_type: e.target.value })} placeholder="Service, site visit…" /></Field>
@@ -143,7 +148,10 @@ export default function LandscapeDailyPage() {
             ))}
           </div>
           <datalist id="ls-status">{STATUSES.map((x) => <option key={x} value={x} />)}</datalist>
-          {canEdit && <Button size="sm" variant="outline" onClick={() => edit((f) => ({ ...f, sites: [...f.sites, blankSite()] }))}><PlusIcon className="size-4" /> Add site</Button>}
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit && <Button size="sm" variant="outline" onClick={() => edit((f) => ({ ...f, sites: [...f.sites, blankSite()] }))}><PlusIcon className="size-4" /> Add another site</Button>}
+            <span className="text-xs text-muted">Every running job is listed above. Jobs with nothing entered are skipped when you save.</span>
+          </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Card className="p-4"><Lines title="Other receipts" rows={form.other_receipts} disabled={!canEdit} onChange={(j, p) => edit((f) => ({ ...f, other_receipts: f.other_receipts.map((r, k) => (k === j ? { ...r, ...p } : r)) }))} onAdd={() => edit((f) => ({ ...f, other_receipts: [...f.other_receipts, blankLine()] }))} total={sumOf(form.other_receipts)} placeholder="From whom" /></Card>

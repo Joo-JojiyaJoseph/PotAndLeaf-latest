@@ -35,7 +35,7 @@ class LandscapeStatementController extends Controller
             'statement' => $row ? $this->row($row) : null,
             'opening_from_previous' => $previous ? (float) $previous->closing_balance : 0.0,
             'previous_date' => $previous?->statement_date?->toDateString(),
-            'projects' => LandscapeProject::query()->forCompany($companyId)->where('location_id', $data['location_id'])->whereNotIn('status', ['cancelled'])->orderByDesc('created_at')->limit(300)
+            'projects' => LandscapeProject::query()->forCompany($companyId)->where('location_id', $data['location_id'])->whereIn('status', ['enquiry', 'quoted', 'approved', 'in_progress'])->orderByDesc('created_at')->limit(300)
                 ->get(['id', 'project_no', 'title', 'customer_name', 'service_type', 'site_area_sqft', 'status'])
                 ->map(fn ($p) => ['id' => $p->id, 'label' => $p->project_no.' · '.$p->title.($p->customer_name ? ' · '.$p->customer_name : ''), 'party' => $p->customer_name ?: $p->title, 'work_type' => LandscapeProject::SERVICES[$p->service_type] ?? $p->service_type, 'sqft' => $p->site_area_sqft !== null ? (float) $p->site_area_sqft : null, 'status' => $p->status]),
             'can' => ['manage' => $request->user()->hasPermission('landscape.manage', $companyId)],
@@ -105,8 +105,8 @@ class LandscapeStatementController extends Controller
                 'payments' => $payments, 'payments_total' => $sum($payments), 'materials' => $materials, 'materials_total' => $sum($materials),
                 'work_status' => trim((string) ($s['work_status'] ?? '')), 'bill_amount' => $bill, 'cash_received' => $cash, 'balance' => round($bill - $cash, 2),
             ];
-            if ($site['party_name'] === '' && ! $site['project_id'] && ! $payments && ! $materials && ! $site['workers'] && ! $bill && ! $cash) {
-                continue; // an empty column
+            if (! $payments && ! $materials && ! $site['workers'] && ! $bill && ! $cash && ($site['project_id'] || ($site['party_name'] === '' && $site['work_status'] === ''))) {
+                continue; // an empty column, or an active project nothing happened on today
             }
             $sites[] = $site;
         }
