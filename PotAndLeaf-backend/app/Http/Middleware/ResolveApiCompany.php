@@ -75,6 +75,21 @@ class ResolveApiCompany
 
         $request->attributes->set('list_company_id', $listCompanyId);
 
+        // A person based at one branch or godown only ever sees that location's data: every list, report and
+        // book reads ?location_id=, so it is fixed to theirs here whatever the screen asked for.
+        if (! $request->user()->is_super_admin) {
+            $own = $request->user()->locationIdFor($company->id);
+            if ($own) {
+                if ($request->isMethod('GET')) {
+                    $request->query->set('location_id', $own);
+                } elseif (! $request->is('api/users', 'api/users/*', 'api/locations', 'api/locations/*')) {
+                    // New and changed records of a branch person always belong to their own branch,
+                    // whatever the form (or a hand-made request) said. Who works where (users) is the exception.
+                    $request->merge(['location_id' => $own]);
+                }
+            }
+        }
+
         return $next($request);
     }
 }

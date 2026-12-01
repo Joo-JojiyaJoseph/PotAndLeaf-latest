@@ -11,6 +11,7 @@ import { useToast } from '../../lib/toast';
 import { Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, StatCard, TableWrap } from '../../components/ui';
 import { formatCurrency, formatDate, todayISO } from '../../lib/format';
 import Pagination from '../../components/Pagination';
+import LocationFilter from '../../components/LocationFilter';
 
 const BOOKS = {
   cash: {
@@ -60,10 +61,11 @@ export default function AccountingBookPage() {
   const [from, setFrom] = useState(monthStart);
   const [to, setTo] = useState(today);
   const [page, setPage] = useState(1);
+  const [locationId, setLocationId] = useState('');
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['accounting-book', meta.book, activeCompany?.id, filterCompanyId, from, to, page],
-    queryFn: () => api.get(meta.endpoint, { params: { ...companyParams, from, to, page } }).then((r) => r.data),
+    queryKey: ['accounting-book', meta.book, activeCompany?.id, filterCompanyId, locationId, from, to, page],
+    queryFn: () => api.get(meta.endpoint, { params: { ...companyParams, ...(locationId ? { location_id: locationId } : {}), from, to, page } }).then((r) => r.data),
     enabled: Boolean(activeCompany),
     placeholderData: keepPreviousData,
   });
@@ -110,6 +112,7 @@ export default function AccountingBookPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Filter />
+            <LocationFilter value={locationId} onChange={(v) => { setLocationId(v); setPage(1); }} companyParams={companyParams} />
             {can('accounts.create') ? (
               <Link to={newPath}><Button size="sm"><PlusIcon className="size-4" /> Add entry</Button></Link>
             ) : null}

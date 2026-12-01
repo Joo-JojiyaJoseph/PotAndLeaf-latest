@@ -45,6 +45,7 @@ class LocationController extends Controller
         $companyId = $this->listCompanyId($request);
         $rows = Location::query()
             ->when($companyId !== null, fn ($q) => $q->forCompany($companyId))
+            ->when(\App\Support\BranchScope::id(), fn ($q, $own) => $q->whereKey($own))
             ->with('company:id,name')
             ->orderBy('company_id')->orderByDesc('is_default')->orderBy('name')
             ->get()
@@ -125,6 +126,18 @@ class LocationController extends Controller
             // Only a branch can be a landscape division; a godown just stores stock.
             if (($data['type'] ?? $location->type) === 'godown') {
                 $data['is_landscape'] = false;
+            }
+            if (blank($data['code'] ?? null) && ! $location->exists) {
+                // No code typed: make one that no other location of this company has.
+                $base = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', (string) ($data['name'] ?? 'LOC')), 0, 3)) ?: 'LOC';
+                $n = 1;
+                while (Location::where('company_id', $companyId)->where('code', $base.$n)->exists()) {
+                    $n++;
+                }
+                $data['code'] = $base.$n;
+            }
+            if (blank($data['code'] ?? null)) {
+                unset($data['code']);
             }
             $location->fill($data);
             $location->company_id = $companyId;

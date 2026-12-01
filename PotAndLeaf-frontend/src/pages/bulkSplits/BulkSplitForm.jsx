@@ -1,3 +1,4 @@
+import BranchField from '../../components/BranchField';
 import { useMemo, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -29,6 +30,7 @@ export default function BulkSplitForm() {
   );
   const [splitDate, setSplitDate] = useState(today());
   const [notes, setNotes] = useState('');
+  const [locationId, setLocationId] = useState('');
   const [splitMethod, setSplitMethod] = useState('qty_per_split');
   const [splitParam, setSplitParam] = useState('');
   const [lines, setLines] = useState([]);
@@ -177,6 +179,7 @@ export default function BulkSplitForm() {
       source_batch_id: batchId,
       source_qty: stockCap,
       split_date: splitDate,
+      ...(locationId ? { location_id: locationId } : {}),
       notes: notes || null,
       markup_percent: Number(markup) || 40,
       split_mode: splitMethod,
@@ -360,6 +363,7 @@ export default function BulkSplitForm() {
               )}
             </div>
           </Field>
+          <BranchField companyId={targetCompanyId} value={locationId} onChange={setLocationId} hint="The bulk stock is taken from this branch and the split products are added here." />
           <Field label="Split date" required>
             <Input type="date" value={splitDate} onChange={(e) => setSplitDate(e.target.value)} />
           </Field>

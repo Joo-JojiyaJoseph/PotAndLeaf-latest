@@ -64,6 +64,10 @@ class ConfirmBulkSplit
                 throw ValidationException::withMessages(['source_product_id' => 'Source product no longer exists.']);
             }
 
+            // The split is done at one branch / godown: it must hold the bulk, and the pieces made stay there.
+            $branchStock = app(\App\Services\LocationStockService::class);
+            $branchStock->assertAvailable($split->company_id, $split->location_id, $source->id, $totalSplitQty, $source->name);
+
             if ((float) $source->current_stock < $totalSplitQty) {
                 throw ValidationException::withMessages([
                     'source_qty' => "Not enough stock: {$source->current_stock} available, {$totalSplitQty} required for this split.",
@@ -81,6 +85,7 @@ class ConfirmBulkSplit
                 }
             }
 
+            $branchStock->adjust($split->company_id, $split->location_id, $source->id, 'out', $totalSplitQty);
             $this->inventory->post(
                 product: $source,
                 direction: 'out',
@@ -105,6 +110,7 @@ class ConfirmBulkSplit
 
                 $batch = ProductBatch::create([
                     'company_id'    => $split->company_id,
+                    'location_id'   => $split->location_id,
                     'product_id'    => $target->id,
                     'bulk_split_id' => $split->id,
                     'batch_no'      => $split->split_no.'-'.str_pad((string) ($item->split_sequence ?? ($index + 1)), 3, '0', STR_PAD_LEFT),
@@ -116,6 +122,7 @@ class ConfirmBulkSplit
                     'received_at'   => now(),
                 ]);
 
+                $branchStock->adjust($split->company_id, $split->location_id, $target->id, 'in', (float) $item->qty);
                 $this->inventory->post(
                     product: $target,
                     direction: 'in',

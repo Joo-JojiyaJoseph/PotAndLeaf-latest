@@ -495,13 +495,22 @@ class InventoryService
         return $page;
     }
 
-    public function reorderAlerts(int|string|null $companyId): \Illuminate\Support\Collection
+    public function reorderAlerts(int|string|null $companyId, ?string $locationId = null): \Illuminate\Support\Collection
     {
-        return Product::query()
+        $atBranch = filled($locationId) && $companyId !== null && app(LocationStockService::class)->isMultiLocation($companyId);
+        $rows = Product::query()
             ->when($companyId !== null, fn ($q) => $q->forCompany($companyId))
-            ->whereColumn('current_stock', '<=', 'reorder_level')
+            ->when(! $atBranch, fn ($q) => $q->whereColumn('current_stock', '<=', 'reorder_level'))
             ->orderBy('name')
             ->get(['id', 'sku', 'name', 'current_stock', 'reorder_level']);
+
+        if (! $atBranch) {
+            return $rows;
+        }
+        $held = app(LocationStockService::class)->heldAt((string) $locationId, $rows->pluck('id')->all());
+
+        return $rows->each(fn ($p) => $p->setAttribute('current_stock', (float) ($held[$p->id] ?? 0)))
+            ->filter(fn ($p) => (float) $p->reorder_level > 0 && (float) $p->current_stock <= (float) $p->reorder_level)->values();
     }
 
     /** @param array<string,mixed> $filters */

@@ -1,3 +1,4 @@
+import BranchField from '../../components/BranchField';
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -45,7 +46,7 @@ function RecordPaymentModal({ open, onClose, prefill, filterCompanyId, companyPa
   const queryClient = useQueryClient();
   const toast = useToast();
   const { formCompanyId, setFormCompanyId, targetCompanyId, companyRequest } = useFormCompany(filterCompanyId);
-  const [form, setForm] = useState({ supplier_id: '', purchase_id: '', amount: '', discount: '', mode: 'cash', payment_date: today(), reference: '', notes: '', is_advance: false, payment_for: 'outstanding' });
+  const [form, setForm] = useState({ supplier_id: '', purchase_id: '', amount: '', discount: '', mode: 'cash', payment_date: today(), reference: '', notes: '', is_advance: false, payment_for: 'outstanding', location_id: '' });
   const [errors, setErrors] = useState({});
   const [applied, setApplied] = useState(null);
 
@@ -79,6 +80,7 @@ function RecordPaymentModal({ open, onClose, prefill, filterCompanyId, companyPa
       }
       return api.post('/supplier-payments', {
         supplier_id: form.supplier_id,
+        location_id: form.location_id || undefined,
         purchase_id: form.payment_for === 'bill' ? (form.purchase_id || null) : null,
         payment_for: form.payment_for,
         amount: Number(form.amount) || 0,
@@ -150,6 +152,7 @@ function RecordPaymentModal({ open, onClose, prefill, filterCompanyId, companyPa
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormCompanyField value={formCompanyId} onChange={(id) => { setFormCompanyId(id); setForm((f) => ({ ...f, supplier_id: '', purchase_id: '' })); }} className="sm:col-span-2" />
+        <BranchField companyId={targetCompanyId} value={form.location_id} onChange={(v) => setForm((x) => ({ ...x, location_id: v }))} className="sm:col-span-2" hint="The payment comes out of this branch's book." />
         <Field label="Supplier" required error={err('supplier_id')}>
           <Select value={form.supplier_id} onChange={(e) => setForm((f) => ({ ...f, supplier_id: e.target.value, purchase_id: '' }))} className={selectCls}>
             <option value="">Select supplier…</option>
@@ -469,7 +472,7 @@ export default function PaymentsList() {
       )}
 
       {tab === 'history' && (
-        <ListToolbar lf={lf} placeholder={'Search payment no., reference or supplier…'}
+        <ListToolbar lf={lf} withLocation companyParams={companyParams} placeholder={'Search payment no., reference or supplier…'}
           onExport={() => exportList({ url: '/supplier-payments', params: { ...companyParams, ...lf.filters }, filename: 'supplier-payments', columns: [['Payment no', (r) => r.payment_no], ['Date', (r) => r.payment_date], ['Supplier', (r) => r.supplier_name], ['Paid for', (r) => PAID_FOR_LABEL[r.payment_for] ?? ''], ['Purchase no', (r) => r.purchase_no], ['Amount', (r) => r.amount], ['Mode', (r) => r.mode], ['Reference', (r) => r.reference], ['Advance', (r) => r.is_advance ? "yes" : "no"]] })} />
       )}
       {tab === 'history' && (

@@ -47,7 +47,7 @@ export default function AdvanceOrdersList() {
         </div>
       </div>
 
-      <ListToolbar lf={lf} placeholder={'Search booking no. or customer…'} withSearch={true}
+      <ListToolbar lf={lf} withLocation companyParams={companyParams} placeholder={'Search booking no. or customer…'} withSearch={true}
         onExport={() => exportList({ url: '/advance-orders', params: { ...companyParams, status, ...lf.filters }, filename: 'advance-orders', columns: [['Booking no', (r) => r.order_no], ['Date', (r) => r.order_date], ['Expected', (r) => r.expected_date], ['Customer', (r) => r.customer_name], ['Total', (r) => r.grand_total], ['Advance', (r) => r.advance_amount], ['Balance', (r) => r.balance], ['Status', (r) => r.status]] })} />
 
       <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line">

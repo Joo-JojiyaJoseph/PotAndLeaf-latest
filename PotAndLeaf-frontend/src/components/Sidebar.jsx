@@ -130,7 +130,7 @@ const GROUPS = [
 
 function itemVisible(item, { isSuperAdmin, showHo, can, hasLandscape }) {
   // The Landscape menu appears only for a company that has a landscape division.
-  if (item.needsLandscape && !hasLandscape) return false;
+  if (item.needsLandscape && !hasLandscape && !isSuperAdmin) return false;
   if (item.notSuperAdmin && isSuperAdmin) return false;
   if (item.everyone) return true;
   if (item.ownCommission) return !isSuperAdmin && can('commission.view_own') && !can('commission.view');

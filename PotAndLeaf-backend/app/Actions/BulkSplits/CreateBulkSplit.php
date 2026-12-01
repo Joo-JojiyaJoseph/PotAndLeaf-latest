@@ -87,6 +87,7 @@ class CreateBulkSplit
         return DB::transaction(function () use ($companyId, $data, $source, $batch, $sourceQty, $unitCost, $totalCost, $totalSplitQty, $allocated, $names, $autoCreate, $packMode) {
             $split = $this->splits->create([
                 'company_id'          => $companyId,
+                'location_id'         => $data['location_id'] ?? \App\Support\BranchScope::defaultFor($companyId),
                 'source_product_id'   => $source->id,
                 'source_batch_id'     => $batch->id,
                 'source_purchase_id'  => $data['source_purchase_id'] ?? null,

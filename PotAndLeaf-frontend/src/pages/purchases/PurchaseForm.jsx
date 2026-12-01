@@ -91,7 +91,7 @@ export default function PurchaseForm() {
   // New bill: start with the person's own location, else the main one.
   useEffect(() => {
     const locs = formData?.locations ?? [];
-    if (existing || header.location_id || locs.length < 2) return;
+    if (existing || header.location_id || locs.length < 1) return;
     const pick = locs.find((l) => String(l.id) === String(formData?.my_location_id)) ?? locs.find((l) => l.is_default) ?? locs[0];
     setHeader((h) => ({ ...h, location_id: String(pick.id) }));
   }, [formData?.locations?.length, formData?.my_location_id, existing]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -349,11 +349,12 @@ export default function PurchaseForm() {
               className={fieldErrors.purchase_date ? 'border-danger' : undefined}
             />
           </Field>
-          {(formData?.locations?.length ?? 0) > 1 && (
+          {(formData?.locations?.length ?? 0) > 0 && (
             <Field label="Receive into" error={fieldErrors.location_id}>
               <Select
                 value={header.location_id}
                 onChange={(e) => setHeader((h) => ({ ...h, location_id: e.target.value }))}
+                disabled={(formData?.locations?.length ?? 0) === 1}
                 className="h-9 w-full rounded-[10px] border border-line bg-surface px-3 text-sm focus:outline-none focus:ring-2 focus:ring-leaf/30"
               >
                 {(formData?.locations ?? []).map((l) => (

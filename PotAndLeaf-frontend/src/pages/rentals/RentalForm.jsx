@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import BranchField from '../../components/BranchField';
 import { ArrowLeftIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
 import api, { withCompany } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
@@ -27,7 +28,7 @@ export default function RentalForm() {
   const toast = useToast();
   const presetCompanyId = searchParams.get('company_id') ?? '';
   const [formCompanyId, setFormCompanyId] = useState(() => defaultCreateCompanyId({ filterCompanyId: presetCompanyId, companyId }));
-  const [header, setHeader] = useState({ customer_id: '', start_date: today(), expected_end_date: '', billing_cycle: 'daily', deposit: '', auto_bill: true, notes: '' });
+  const [header, setHeader] = useState({ customer_id: '', start_date: today(), expected_end_date: '', billing_cycle: 'daily', deposit: '', auto_bill: true, notes: '', location_id: '' });
   const [lines, setLines] = useState([emptyLine()]);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -95,6 +96,7 @@ export default function RentalForm() {
         customer_id: header.customer_id,
         start_date: header.start_date, expected_end_date: header.expected_end_date || null,
         billing_cycle: header.billing_cycle,
+        location_id: header.location_id || undefined,
         auto_bill: header.auto_bill,
         deposit: Number(header.deposit) > 0 ? Number(header.deposit) : null, notes: header.notes || null,
         items: lines.filter((l) => l.product_id).map((l) => ({ product_id: l.product_id, qty: Number(l.qty) || 0, rate_per_cycle: Number(l.rate_per_cycle) || 0 })),
@@ -152,6 +154,7 @@ export default function RentalForm() {
 
       <Card className="p-5">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <BranchField companyId={targetCompanyId} value={header.location_id} onChange={(v) => setHeader((h) => ({ ...h, location_id: v }))} error={err('location_id')} hint="The rented plants go out from this branch's stock." />
           <Field label="Customer" required error={err('customer_id')}>
             <Select value={header.customer_id} onChange={(e) => setHeader((h) => ({ ...h, customer_id: e.target.value }))} className={selectCls}>
               <option value="">Select…</option>

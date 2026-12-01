@@ -39,7 +39,7 @@ class DamageEntryController extends Controller
             ->get(['id', 'product_id', 'batch_no', 'barcode', 'remaining_qty', 'cost_price']);
 
         return $this->ok([
-            'locations' => \App\Models\Location::forCompany($company->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('name')
+            'locations' => \App\Models\Location::forCompany($company->id)->where('is_active', true)->when(\App\Support\BranchScope::id(), fn ($q, $own) => $q->whereKey($own))->orderByDesc('is_default')->orderBy('name')
                 ->get(['id', 'name', 'type', 'is_default'])
                 ->map(fn ($l) => ['id' => $l->id, 'name' => $l->name, 'type' => $l->type, 'is_default' => (bool) $l->is_default]),
             'my_location_id' => $request->user()->is_super_admin ? null : $request->user()->locationIdFor($company->id),
@@ -63,7 +63,7 @@ class DamageEntryController extends Controller
                     'current_stock' => (float) $p->current_stock,
                 ]),
             'locations' => Location::forCompany($company->id)
-                ->where('is_active', true)
+                ->where('is_active', true)->when(\App\Support\BranchScope::id(), fn ($q, $own) => $q->whereKey($own))
                 ->orderByDesc('is_default')
                 ->orderBy('name')
                 ->get(['id', 'name', 'is_default']),

@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PurchaseReturn extends Model
 {
-    use HasAuditColumns, HasFactory, HasUuids;
+    use HasAuditColumns, HasFactory, HasUuids, \App\Models\Concerns\BelongsToBranch;
 
     protected $fillable = [
         'company_id', 'purchase_id', 'supplier_id', 'return_no', 'return_date',

@@ -1,3 +1,4 @@
+import BranchField from '../../components/BranchField';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -35,6 +36,7 @@ export default function AccountingVoucherForm() {
     counterpart_account_id: '',
     direction: 'cash_to_bank',
     narration: '',
+    location_id: '',
     entries: [emptyLine(), emptyLine()],
   });
   const [errors, setErrors] = useState({});
@@ -104,6 +106,7 @@ export default function AccountingVoucherForm() {
         voucher_type: form.voucher_type,
         narration: form.narration || null,
       };
+      if (!isEdit && form.location_id) payload.location_id = form.location_id;
       if (isJournal) {
         payload.entries = form.entries
           .filter((r) => r.ledger_account_id && (Number(r.debit) > 0 || Number(r.credit) > 0))
@@ -167,6 +170,7 @@ export default function AccountingVoucherForm() {
           <div className="space-y-4">
             <FormCompanyField value={formCompanyId} onChange={setFormCompanyId} />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {!isEdit && <BranchField companyId={targetCompanyId} value={form.location_id} onChange={(v) => setForm((f) => ({ ...f, location_id: v }))} hint="The entry goes into this branch's book." />}
               <Field label="Date" required error={err('voucher_date')}>
                 <Input type="date" value={form.voucher_date} onChange={set('voucher_date')} />
               </Field>

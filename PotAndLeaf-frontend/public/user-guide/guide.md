@@ -72,7 +72,7 @@ Every list (sales, purchases, returns, orders, rentals, receipts, payments and m
 1. **Search box** — type a bill number, customer or supplier name.
 2. **Date choice** — All dates, Today, Yesterday, Last 7 days, This month, Last month, or **Pick dates…** to type your own from–to dates.
 3. **Status tabs** — All, Draft, Confirmed, Cancelled (names change by screen).
-4. **Branch / godown** — pick one branch or godown to see only its records, or leave **All branches & godowns**. Head office (super admin) sees every company's branches and godowns, each shown with its company name; choosing a company in the Company box narrows the list to that company's. On Products, pick a **category** and then a **subcategory** under it (the second box appears once the category has subcategories). This filter is on Products (Stock then shows what that branch or godown holds), Users (people who work at that branch or godown), Sales, Purchases, Sales returns, Rentals, Backorders, Stock counts, Production, Damage entries, Batches, Stock levels (shows what that branch or godown holds) and Reports. Lists whose records do not belong to a branch (customers, suppliers, receipts, payments, purchase orders, purchase returns, bulk splits, transfers between companies) do not have it.
+4. **Branch / godown** — pick one branch or godown to see only its records, or leave **All branches & godowns**. Head office (super admin) sees every company's branches and godowns, each shown with its company name; choosing a company in the Company box narrows the list to that company's. On Products, pick a **category** and then a **subcategory** under it (the second box appears once the category has subcategories). This filter is on Products (Stock then shows what that branch or godown holds), Users (people who work at that branch or godown), Sales, Purchases, Sales returns, Rentals, Backorders, Stock counts, Production, Damage entries, Batches, Stock levels (shows what that branch or godown holds) and Reports. Bulk splits, Advance orders and the Reorder report have it too. Lists whose records do not belong to a branch (customers, suppliers, purchase orders, purchase returns, transfers between companies) do not have it.
 5. **Clear filters** — appears when a filter is on; click it to see everything again.
 6. **Export** — downloads everything that matches your filters (all pages, not just the one on screen) as a CSV file that opens in Excel.
 
@@ -122,8 +122,9 @@ Do these once, in this order: company → users → categories and units → set
 
 1. Click **Add company**.
 2. Fill Name, Code (a short name like CHK-AGRO), Legal name, GST number, State and State code, Phone and Address.
-3. Click **Save**. The app makes the company's main location by itself. Add more branches and godowns later: on the company's card use **+ Branch** or **+ Godown** (the card also lists each location with its Main and Landscape tags), or open the company and use the **Branches & godowns** section, or use **Setup → Branches & Godowns**.
+3. Click **Save**. The app makes the company's main location by itself. Add more branches and godowns later: on the company's card use **+ Branch** or **+ Godown** (each card shows the number of **Branches**, **Godowns** and **Users**, and small tags for the first few locations; ★ marks the main one), or open the company and use the **Branches & godowns** section, or use **Setup → Branches & Godowns**.
 4. For a branch you can also set **Landscape division?** to Yes (see section 5.4).
+5. Click a company card to open its page: logo, key numbers (branches, godowns, users, products), the full list of branches and godowns with Add / Edit, contact and address, tax details and a short at-a-glance summary. Leave the short code empty and the app picks a code that is not used in that company.
 
 ![Companies list](img/03-companies.jpg#1503x1091)
 
@@ -405,9 +406,9 @@ The buying path is: (optional) Purchase order → Purchase bill → Confirm (sto
 A purchase order is the list you send to the supplier before goods arrive. It does not change stock or money.
 
 1. **Buying → Purchase Orders → New PO.**
-2. Choose the company and supplier, add items, quantities and rates.
+2. Choose the company and supplier, add the products and quantities. A purchase order has no rates, GST or totals — only the product name and quantity.
 3. Save. Status is **Draft**. Send the PDF to the supplier, then click **Mark sent**.
-4. When the goods arrive, open the order and click **Convert to purchase**. The purchase bill is filled in for you. A **draft** order cannot be converted — it must be **sent** first.
+4. When the goods arrive, open the order and click **Convert to purchase**. The purchase bill is filled in for you, with each product's cost price and GST as the starting rate (change them to match the supplier's bill). A **draft** order cannot be converted — it must be **sent** first.
 5. If the supplier cannot deliver, click **Cancel**.
 
 ![A sent purchase order, ready to convert](img/67-po-sent.jpg#1503x1091)
@@ -804,7 +805,7 @@ A backorder is an item a customer wanted that was out of stock.
 
 ### 5.4 Landscape division and Landscape Projects
 
-Some branches also do landscaping work (design and planting at a customer's site). When you add or edit a branch — on the company card, the company page or Branches & Godowns — set **Landscape division?** to **Yes**. Godowns cannot be landscape divisions. A company with at least one landscape branch gets the **Landscape Projects** menu (Sales group). People need the **Landscape** permissions: *view*, *manage* (estimates, work orders, daily work) and *finance* (cost, profit and commission — keep this for owners and managers).
+Some branches also do landscaping work (design and planting at a customer's site). When you add or edit a branch — on the company card, the company page or Branches & Godowns — set **Landscape division?** to **Yes**. Godowns cannot be landscape divisions. A company with at least one landscape branch gets the **Landscape Projects** menu (Sales group). The **super admin** always sees the Landscape menu: the project list has a **Company** filter (All companies or one) and shows each project's company; any project and its estimates, work orders and daily work can be opened and edited from there. To start a new project, pick a company that has a landscape branch in the company switcher. People need the **Landscape** permissions: *view*, *manage* (estimates, work orders, daily work) and *finance* (cost, profit and commission — keep this for owners and managers).
 
 **The steps of one job** — you never have to guess: the top of every project shows its job value, advance, balance (and cost and profit for finance users) and a green **next step** box with the one or two buttons you need now (Make estimate → Send on WhatsApp → Client approved → Start work → Enter today's work → Work finished). The tabs open on the right stage by themselves. In the estimate form the optional parts (planting/service/other charges, GST, discount, notes) are folded away until you need them, and the total stays visible at the bottom. On the Daily work sheet, materials and bill/money received fold away too, and **Save** with the closing cash balance stays at the bottom of the screen.
 
@@ -862,14 +863,17 @@ A company can have **several locations**. Each one is either a **Branch** (a sho
 
 - One location is the company's **Main** location. All the stock you had before is there. Stock you move or receive elsewhere is taken out of it.
 - **Who works where:** on **Users**, the **Works at** box says which branch or godown a person is based at (new users start at the company's main branch). An **Administrator** is not tied to one place — they act as head office for that company, so the box shows "Whole company" instead.
+- **Branch-wise work everywhere:** a person who works at a branch or godown only sees and records that place's data. **Bulk split** takes the bulk stock from that branch and adds the split products there (an Administrator picks the branch in the **Branch / godown** box; cancelling puts the stock back at the same branch). **Production** uses the material held at the branch and adds the finished plants there; it refuses if the branch does not hold enough material. **Advance orders** turn into a sale on the order's own branch. **Sales returns** put stock back at the branch that made the sale. **Reorder report** and **low-stock alerts** compare each branch's own stock with the reorder level, so a branch holding 10 against a level of 15 shows as low even if the company total is fine; the Administrator can pick a branch on the Reorder report and the Stock levels page.
   - A person at a **branch** can do everything their role allows.
-  - A person at a **godown** can only use **Stock transfers**. After signing in they land on the transfer list.
+  - A person at a **godown** can use **Stock transfers** and **Expenses** (to add the godown's own expenses, which go to its Cash Book); nothing else. After signing in they land on the transfer list.
   - A person with no location (head office) sees all locations.
 
 **Stock is kept per location**
 
+- **Every branch has its own data.** Sales, purchases, returns, rentals, production, damage, stock counts, batches, stock levels, receipts, supplier payments, purchase orders, advance orders, bulk splits, expenses and the **Cash Book / Bank Book** each belong to one branch or godown. A person based at a branch (see **Works at** on Users) sees and records only that branch's data — the Branch / godown filter is fixed to theirs. On the sales, purchase, damage, stock count, rental, production and backorder forms the Branch / godown box lists only their own branch (greyed out), and anything they save goes to it. The company's **Administrator** (not tied to a branch) and head office see every branch and can filter to one. In the Cash Book and Bank Book a single branch starts from 0; the company-wide opening balance belongs to the whole company. Customers, suppliers and the product list are shared by the whole company. Older records without a branch were given the company's main branch.
 - **Purchases** go into the location you choose in **Receive into** (the person's own location by default).
-- **Bills** sell from a branch: choose **Sell from (branch)**. The product list shows that branch's own stock, and a bill cannot sell more than the branch holds. Move stock to the branch first.
+- **Bills** sell from a branch: choose **Sell from (branch)**. The product list shows that branch's own stock, and a bill cannot sell more than the branch holds. Move stock to the branch first. If a line needs more than the branch holds, the bill screen shows **Not enough stock at this branch** with what is short, and the button **Request the missing stock from other branches**: the company's other branches and godowns are asked to send what they have (a stock transfer request to your branch), and anything nobody has is kept as a waiting order (backorder). Choose the customer first. Stock only moves inside one company.
+- **Branch / godown on every form:** wherever a company is chosen, a **Branch / godown** box follows it — **Add product** ("Opening stock at", when you enter an opening quantity), **Rentals** and **Production** (stock is taken from, and finished goods added to, that branch), as well as **Purchases** ("Receive into") and **Bills** ("Sell from"). It starts on your own branch, else the company's main one, and shows even when the company has a single location. Returns follow the bill or purchase they are made against.
 - Sales returns, purchase returns and damage entries use the location of the bill or purchase, or the **Stock was at** box.
 - Rentals, production, bulk split and stock counts use the main location.
 

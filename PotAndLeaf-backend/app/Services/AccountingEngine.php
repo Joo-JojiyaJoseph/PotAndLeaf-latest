@@ -94,6 +94,23 @@ class AccountingEngine
             ->each(fn ($s) => $this->postWalkInSale($s));
     }
 
+    /** The branch a posted voucher belongs to: that of the receipt / payment / bill it came from, else the main branch. */
+    private function sourceLocation(int|string $companyId, ?string $type, ?string $id): ?string
+    {
+        $model = match ($type) {
+            'customer_receipt' => \App\Models\CustomerReceipt::class,
+            'supplier_payment' => \App\Models\SupplierPayment::class,
+            'sale_payment'     => \App\Models\Sale::class,
+            default            => null,
+        };
+        // Works before "php artisan migrate" adds the column: no column, no branch on the source.
+        $loc = ($model && $id && \App\Support\BranchScope::tableHasLocation((new $model)->getTable()))
+            ? $model::query()->whereKey($id)->value('location_id')
+            : null;
+
+        return $loc ?: \App\Support\BranchScope::defaultFor($companyId);
+    }
+
     public function post(int|string $companyId, array $data, ?int $userId = null): AccountingTransaction
     {
         return DB::transaction(function () use ($companyId, $data, $userId) {
@@ -110,7 +127,7 @@ class AccountingEngine
 
             $voucher = AccountingTransaction::create([
                 'company_id'   => $companyId,
-                'location_id'  => $data['location_id'] ?? null,
+                'location_id'  => \App\Support\BranchScope::id() ?? ($data['location_id'] ?? null) ?: $this->sourceLocation($companyId, $data['source_type'] ?? null, $data['source_id'] ?? null),
                 'voucher_no'   => $this->nextVoucherNo($companyId, self::PREFIX[$type]),
                 'voucher_date' => $data['voucher_date'],
                 'voucher_type' => $type,
@@ -365,7 +382,7 @@ class AccountingEngine
      *
      * @return array{opening:float,closing:float,receipts:float,payments:float,rows:array,meta:array}
      */
-    public function book(int|string $companyId, string $book, string $from, string $to, int $page = 1, int $perPage = 50, bool $correctionsOnly = false): array
+    public function book(int|string $companyId, string $book, string $from, string $to, int $page = 1, int $perPage = 50, bool $correctionsOnly = false, ?string $locationId = null): array
     {
         $from = substr($from, 0, 10);
         $to = substr($to, 0, 10);
@@ -390,12 +407,14 @@ class AccountingEngine
         $key = $book === 'bank' ? 'bank' : 'cash';
         $account = $this->coa->systemAccount($companyId, $key);
         $settingKey = $key === 'cash' ? 'cash_opening_balance' : 'bank_opening_balance';
-        $opening = (float) app(SettingsService::class)->get($companyId, $settingKey, '0');
+        // The opening balance is set for the whole company, so a single branch starts from 0 on its own book.
+        $opening = $locationId ? 0.0 : (float) app(SettingsService::class)->get($companyId, $settingKey, '0');
+        $atBranch = fn ($q) => $locationId ? $q->where('location_id', $locationId) : $q;
 
         $prior = AccountingEntry::query()
             ->where('company_id', $companyId)
             ->where('ledger_account_id', $account->id)
-            ->whereHas('voucher', fn ($q) => $q->posted()->whereDate('voucher_date', '<', $from))
+            ->whereHas('voucher', fn ($q) => $atBranch($q->posted()->whereDate('voucher_date', '<', $from)))
             ->selectRaw('COALESCE(SUM(debit),0) as d, COALESCE(SUM(credit),0) as c')
             ->first();
 
@@ -404,7 +423,7 @@ class AccountingEngine
         $lines = AccountingEntry::query()
             ->where('company_id', $companyId)
             ->where('ledger_account_id', $account->id)
-            ->whereHas('voucher', fn ($q) => $q->posted()->whereDate('voucher_date', '>=', $from)->whereDate('voucher_date', '<=', $to))
+            ->whereHas('voucher', fn ($q) => $atBranch($q->posted()->whereDate('voucher_date', '>=', $from)->whereDate('voucher_date', '<=', $to)))
             ->with(['voucher'])
             ->get()
             ->sortBy(fn (AccountingEntry $e) => $e->voucher->voucher_date->toDateString().'|'.$e->voucher->voucher_no)

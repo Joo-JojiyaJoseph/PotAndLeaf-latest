@@ -20,7 +20,9 @@ class CancelBulkSplit
                 $reversalQty = (float) ($split->split_total_qty ?? $split->items->sum('qty'));
 
                 $source = Product::forCompany($split->company_id)->lockForUpdate()->find($split->source_product_id);
+                $branchStock = app(\App\Services\LocationStockService::class);
                 if ($source) {
+                    $branchStock->adjust($split->company_id, $split->location_id, $source->id, 'in', $reversalQty);
                     $this->inventory->post(
                         product: $source,
                         direction: 'in',
@@ -42,6 +44,7 @@ class CancelBulkSplit
                     if (! $target) {
                         continue;
                     }
+                    $branchStock->adjust($split->company_id, $split->location_id, $target->id, 'out', (float) $item->qty);
                     $this->inventory->post(
                         product: $target,
                         direction: 'out',

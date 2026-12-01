@@ -3,7 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BuildingOffice2Icon,
-  EyeIcon,
+  BuildingStorefrontIcon,
+  HomeModernIcon,
   MagnifyingGlassIcon,
   PencilSquareIcon,
   PlusIcon,
@@ -221,66 +222,69 @@ export default function CompaniesList() {
                   : 'No companies yet.'}
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {pageRows.map((c) => (
-            <Card key={c.id} className="flex flex-col overflow-hidden p-4 cursor-pointer hover:shadow-soft" onClick={() => navigate(`/companies/${c.id}`)}>
-              <div className="flex items-start gap-3">
-                <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-leaf-soft">
-                  {(c.logo || c.photo)
-                    ? <img src={mediaUrl(c.logo || c.photo)} alt="" className="size-full object-cover" />
-                    : <BuildingOffice2Icon className="size-7 text-leaf/50" />}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{c.name}</p>
-                  <p className="tnum text-xs text-muted">{c.code}</p>
-                  <p className="mt-0.5 text-xs text-muted">{c.users_count ?? 0} users</p>
-                </div>
-              </div>
-              <p className="mt-3 line-clamp-2 text-xs text-muted">{c.description || c.address || 'No description'}</p>
-              <div className="mt-3 border-t border-line pt-3" onClick={(e) => e.stopPropagation()}>
-                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="microlabel text-faint">Branches &amp; godowns ({(c.branches ?? []).length})</span>
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => setLocModal({ open: true, companyId: c.id, initial: blankLocation('shop'), codes: (c.branches ?? []).map((l) => l.code) })} className="rounded-lg border border-line px-2 py-1 text-[11px] font-medium text-leaf hover:bg-leaf-soft">+ Branch</button>
-                    <button type="button" onClick={() => setLocModal({ open: true, companyId: c.id, initial: blankLocation('godown'), codes: (c.branches ?? []).map((l) => l.code) })} className="rounded-lg border border-line px-2 py-1 text-[11px] font-medium text-leaf hover:bg-leaf-soft">+ Godown</button>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {pageRows.map((c) => {
+            const locs = c.branches ?? [];
+            const nBranch = c.branches_count ?? locs.filter((l) => l.type !== 'godown').length;
+            const nGodown = c.godowns_count ?? locs.filter((l) => l.type === 'godown').length;
+            const shown = locs.slice(0, 4);
+            const stop = (e) => e.stopPropagation();
+            const addLoc = (type) => setLocModal({ open: true, companyId: c.id, initial: blankLocation(type), codes: locs.map((l) => l.code) });
+            return (
+              <Card key={c.id} className={`flex flex-col overflow-hidden p-0 transition hover:shadow-soft ${c.is_active ? '' : 'opacity-75'}`}>
+                <button type="button" onClick={() => navigate(`/companies/${c.id}`)} className="flex flex-1 flex-col p-4 text-left">
+                  <div className="flex items-start gap-3">
+                    <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-leaf-soft">
+                      {(c.logo || c.photo)
+                        ? <img src={mediaUrl(c.logo || c.photo)} alt="" className="size-full object-cover" />
+                        : <BuildingOffice2Icon className="size-7 text-leaf/50" />}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="truncate text-base font-semibold">{c.name}</p>
+                        <Badge tone={c.is_active ? 'active' : 'inactive'}>{c.is_active ? 'Active' : 'Inactive'}</Badge>
+                      </div>
+                      <p className="tnum text-xs text-muted">{c.code}</p>
+                      <p className="mt-0.5 truncate text-xs text-muted">{[c.phone, c.email].filter(Boolean).join(' · ') || c.address || 'No contact added'}</p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                    {[['Branches', nBranch, 'text-leaf'], ['Godowns', nGodown, 'text-ink'], ['Users', c.users_count ?? 0, 'text-ink']].map(([label, n, tone]) => (
+                      <div key={label} className="rounded-xl bg-paper px-2 py-2">
+                        <div className={`tnum text-lg font-semibold leading-none ${tone}`}>{n}</div>
+                        <div className="mt-1 text-[11px] text-muted">{label}</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {locs.length === 0 && <span className="text-xs text-muted">No branch or godown yet — add one below.</span>}
+                    {shown.map((l) => (
+                      <span key={l.id} className={`inline-flex max-w-full items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11px] ${l.is_active ? '' : 'opacity-60'}`} title={`${l.name} · ${l.type === 'godown' ? 'Godown' : 'Branch'}`}>
+                        {l.type === 'godown' ? <HomeModernIcon className="size-3 shrink-0 text-muted" /> : <BuildingStorefrontIcon className="size-3 shrink-0 text-leaf" />}
+                        <span className="truncate">{l.name}</span>
+                        {l.is_default && <span className="text-leaf">★</span>}
+                      </span>
+                    ))}
+                    {locs.length > shown.length && <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] text-muted">+{locs.length - shown.length} more</span>}
+                  </div>
+                </button>
+
+                <div className="flex items-center justify-between gap-2 border-t border-line bg-paper/50 px-3 py-2" onClick={stop}>
+                  <StatusToggle active={Boolean(c.is_active)} onToggle={(next) => onToggle(c, next)} />
+                  <div className="flex items-center gap-1">
+                    <button type="button" onClick={() => addLoc('shop')} className="rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-medium text-leaf hover:bg-leaf-soft">+ Branch</button>
+                    <button type="button" onClick={() => addLoc('godown')} className="rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-medium text-leaf hover:bg-leaf-soft">+ Godown</button>
+                    <button type="button" onClick={() => openEdit(c)} className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-ink" aria-label="Edit"><PencilSquareIcon className="size-4" /></button>
+                    {!c.is_protected && (
+                      <button type="button" onClick={() => setDeleting(c)} className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-danger" aria-label="Delete"><TrashIcon className="size-4" /></button>
+                    )}
                   </div>
                 </div>
-                {(c.branches ?? []).length === 0 ? <p className="text-xs text-muted">None yet.</p> : (
-                  <ul className="max-h-28 space-y-1 overflow-y-auto">
-                    {c.branches.map((l) => (
-                      <li key={l.id} className={`flex flex-wrap items-center gap-1.5 text-xs ${l.is_active ? '' : 'opacity-60'}`}>
-                        <span className="min-w-0 max-w-full truncate font-medium">{l.name}</span>
-                        <Badge tone={l.type === 'godown' ? 'default' : 'info'}>{l.type === 'godown' ? 'Godown' : 'Branch'}</Badge>
-                        {l.is_default && <Badge tone="active">Main</Badge>}
-                        {l.is_landscape && <Badge tone="active">Landscape</Badge>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <div className="mt-3 flex items-center justify-between border-t border-line pt-3" onClick={(e) => e.stopPropagation()}>
-                <StatusToggle active={Boolean(c.is_active)} onToggle={(next) => onToggle(c, next)} />
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/companies/${c.id}`)}
-                    className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-ink"
-                    aria-label="View"
-                  >
-                    <EyeIcon className="size-4" />
-                  </button>
-                  <button type="button" onClick={() => openEdit(c)} className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-ink" aria-label="Edit">
-                    <PencilSquareIcon className="size-4" />
-                  </button>
-                  {!c.is_protected && (
-                    <button type="button" onClick={() => setDeleting(c)} className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-danger" aria-label="Delete">
-                      <TrashIcon className="size-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            );
+          })}
         </div>
       )}
       <Pagination meta={meta} onPage={setPage} />

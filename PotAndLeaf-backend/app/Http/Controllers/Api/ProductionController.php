@@ -53,7 +53,7 @@ class ProductionController extends Controller
         $units = ProductUnit::query()->where('company_id', $company->id)->orderBy('name')
             ->get(['id', 'name', 'short_name'])
             ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'short_name' => $u->short_name]);
-        $locations = Location::forCompany($company->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('name')
+        $locations = Location::forCompany($company->id)->where('is_active', true)->when(\App\Support\BranchScope::id(), fn ($q, $own) => $q->whereKey($own))->orderByDesc('is_default')->orderBy('name')
             ->get(['id', 'name', 'is_default'])
             ->map(fn ($l) => ['id' => $l->id, 'name' => $l->name, 'is_default' => (bool) $l->is_default]);
         $boms = $this->production->boms($company->id, activeOnly: true)

@@ -9,6 +9,7 @@ import { Button, Card, Field, Input, Textarea, Spinner, Select, PageHeader } fro
 import { formatCurrency, todayISO as today } from '../../lib/format';
 import { computeSale, tierPrice, discountAmount, applyFinalDiscount } from '../../lib/saleCalc';
 import CrossBranchStockPanel from '../../components/CrossBranchStockPanel';
+import ShortageRequestCard from '../../components/ShortageRequestCard';
 import QuickCustomerModal from '../../components/QuickCustomerModal';
 import QuickStockFixModal from '../../components/QuickStockFixModal';
 
@@ -121,13 +122,23 @@ export default function SaleForm() {
 
   // Start on the person's own branch, else the main branch.
   useEffect(() => {
-    if (header.location_id || sellFromOptions.length < 2) return;
+    if (header.location_id || sellFromOptions.length < 1) return;
     const mine = data?.my_location_id;
     const pick = sellFromOptions.find((l) => String(l.id) === String(mine)) ?? sellFromOptions.find((l) => l.is_default) ?? sellFromOptions[0];
     setHeader((h) => ({ ...h, location_id: String(pick.id) }));
   }, [sellFromOptions.length, data?.my_location_id]); // eslint-disable-line react-hooks/exhaustive-deps
   const customers = data?.customers ?? [];
   const productsById = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products]);
+  // Every line asking for more than this branch holds.
+  const shortages = useMemo(() => {
+    const need = {};
+    lines.forEach((l) => { if (l.product_id) need[l.product_id] = (need[l.product_id] || 0) + (Number(l.qty) || 0); });
+    return Object.entries(need).map(([pid, n]) => {
+      const p = productsById[pid];
+      const have = Number(p?.current_stock ?? 0);
+      return { product_id: pid, name: p?.name ?? 'Product', need: n, have, short: Math.round((n - have) * 1000) / 1000 };
+    }).filter((s) => s.short > 0);
+  }, [lines, productsById]);
   // Batches with stock, oldest first, grouped by product (to sell from a chosen batch).
   const batchesByProduct = useMemo(() => {
     const m = {};
@@ -278,9 +289,9 @@ export default function SaleForm() {
               {salesmen.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </Select>
           </Field>
-          {sellFromOptions.length > 1 && (
+          {sellFromOptions.length > 0 && (
             <Field label="Sell from (branch)" error={err('location_id')}>
-              <Select value={header.location_id} onChange={(e) => setHeader((h) => ({ ...h, location_id: e.target.value }))} className={selectCls}>
+              <Select value={header.location_id} onChange={(e) => setHeader((h) => ({ ...h, location_id: e.target.value }))} disabled={sellFromOptions.length === 1} className={selectCls}>
                 {sellFromOptions.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </Select>
             </Field>
@@ -395,6 +406,8 @@ export default function SaleForm() {
           {err('items') && <span className="ml-2 text-xs text-danger">{err('items')}</span>}
         </div>
       </Card>
+
+      <ShortageRequestCard shortages={shortages} customerId={header.customer_id} locationId={header.location_id} branchName={allLocations.find((l) => String(l.id) === String(header.location_id))?.name} companyId={isSuperAdmin ? companyId : undefined} onDone={() => queryClient.invalidateQueries({ queryKey: ['sale-form-data'] })} />
 
       {stockCheckProductId && productsById[stockCheckProductId] && Number(lines.find((l) => l.product_id === stockCheckProductId)?.qty || 0) > (productsById[stockCheckProductId]?.current_stock ?? 0) && (
         <CrossBranchStockPanel productId={stockCheckProductId} locationId={header.location_id} />

@@ -38,10 +38,7 @@ class InventoryController extends Controller
 
         // One branch / godown chosen: show what that location holds instead of the company total.
         if (filled($request->query('location_id'))) {
-            $held = \App\Models\LocationStock::query()
-                ->where('location_id', $request->query('location_id'))
-                ->whereIn('product_id', $levels->getCollection()->pluck('id'))
-                ->pluck('qty', 'product_id');
+            $held = app(\App\Services\LocationStockService::class)->heldAt((string) $request->query('location_id'), $levels->getCollection()->pluck('id')->all());
             $levels->getCollection()->each(fn ($p) => $p->setAttribute('current_stock', (float) ($held[$p->id] ?? 0)));
         }
 
@@ -75,7 +72,7 @@ class InventoryController extends Controller
         $companyId = $this->allowList($request);
 
         return $this->ok(
-            $this->inventory->reorderAlerts($companyId)->map(fn ($p) => [
+            $this->inventory->reorderAlerts($companyId, $request->query('location_id'))->map(fn ($p) => [
                 'id'            => $p->id,
                 'sku'           => $p->sku,
                 'name'          => $p->name,

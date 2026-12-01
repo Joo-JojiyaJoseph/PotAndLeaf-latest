@@ -150,8 +150,13 @@ class PaymentService
                 }
             }
 
+            // Money paid against a bill belongs to the branch of that bill, so the cash / bank book matches it.
+            $billId = $allocations !== [] ? ($allocations[0]['purchase_id'] ?? null) : ($data['purchase_id'] ?? null);
+            $billBranch = ($billId && \App\Support\BranchScope::tableHasLocation('supplier_payments')) ? Purchase::query()->whereKey($billId)->value('location_id') : null;
+
             $payment = SupplierPayment::create([
                 'company_id'   => $companyId,
+                ...($billBranch ? ['location_id' => $billBranch] : []),
                 'supplier_id'  => $data['supplier_id'],
                 'purchase_id'  => $allocations === [] ? ($data['purchase_id'] ?? null) : null,
                 'payment_no'   => $this->nextPaymentNo($companyId),
@@ -247,6 +252,7 @@ class PaymentService
 
             $payment = SupplierPayment::create([
                 'company_id'           => $companyId,
+                ...($purchase->location_id && \App\Support\BranchScope::tableHasLocation('supplier_payments') ? ['location_id' => $purchase->location_id] : []),
                 'supplier_id'          => $supplier->id,
                 'purchase_id'          => $purchase->id,
                 'payment_no'           => $this->nextPaymentNo($companyId),

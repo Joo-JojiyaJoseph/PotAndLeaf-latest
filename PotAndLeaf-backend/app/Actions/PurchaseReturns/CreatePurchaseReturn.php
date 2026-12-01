@@ -139,6 +139,7 @@ class CreatePurchaseReturn
             $return = $this->returns->create([
                 'company_id'       => $companyId,
                 'purchase_id'   => $purchase->id,
+                'location_id'   => $purchase->location_id,
                 'supplier_id'   => $purchase->supplier_id,
                 'refund_mode'   => $data['refund_mode'] ?? 'advance',
                 'return_no'     => $this->returns->nextReturnNo($companyId),

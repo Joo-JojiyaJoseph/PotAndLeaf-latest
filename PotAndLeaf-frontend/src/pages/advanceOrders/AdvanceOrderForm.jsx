@@ -1,3 +1,4 @@
+import BranchField from '../../components/BranchField';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -14,7 +15,7 @@ const numInput = 'h-9 w-full rounded-[10px] border border-line bg-surface px-2 t
 export default function AdvanceOrderForm() {
   const navigate = useNavigate();
   const { formCompanyId, setFormCompanyId, targetCompanyId, companyRequest } = useFormCompany();
-  const [header, setHeader] = useState({ customer_id: '', order_date: today(), expected_date: '', advance_amount: '', advance_mode: 'cash', notes: '' });
+  const [header, setHeader] = useState({ customer_id: '', order_date: today(), expected_date: '', advance_amount: '', advance_mode: 'cash', notes: '', location_id: '' });
   const [lines, setLines] = useState([emptyLine()]);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -44,7 +45,7 @@ export default function AdvanceOrderForm() {
     setErrors({}); setSaving(true);
     try {
       const res = await api.post('/advance-orders', {
-        customer_id: header.customer_id, order_date: header.order_date,
+        customer_id: header.customer_id, order_date: header.order_date, location_id: header.location_id || undefined,
         expected_date: header.expected_date || null, advance_amount: Number(header.advance_amount) || 0,
         advance_mode: header.advance_mode,
         notes: header.notes || null,
@@ -71,6 +72,7 @@ export default function AdvanceOrderForm() {
         <FormCompanyField value={formCompanyId} onChange={(id) => { setFormCompanyId(id); setHeader((h) => ({ ...h, customer_id: '' })); setLines([emptyLine()]); }} className="mb-4" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           <div className="sm:col-span-2">
+            <BranchField companyId={targetCompanyId} value={header.location_id} onChange={(v) => setHeader((h) => ({ ...h, location_id: v }))} hint="The booking is kept at this branch." />
             <Field label="Customer" required error={err('customer_id')}>
               <Select value={header.customer_id} onChange={(e) => setHeader((h) => ({ ...h, customer_id: e.target.value }))} className={selectCls}>
                 <option value="">Select…</option>

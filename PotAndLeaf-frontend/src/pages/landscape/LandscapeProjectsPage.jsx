@@ -8,6 +8,7 @@ import { useToast } from '../../lib/toast';
 import { useConfirm } from '../../lib/confirm';
 import { apiMessage } from '../../lib/formErrors';
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Spinner, StatCard, Textarea } from '../../components/ui';
+import useCompanyFilter from '../../hooks/useCompanyFilter';
 import Pagination from '../../components/Pagination';
 import { formatCurrency, formatDate } from '../../lib/format';
 
@@ -17,7 +18,8 @@ const blank = () => ({ title: '', location_id: '', customer_id: '', customer_nam
 
 /** Landscaping jobs of the company's landscape division(s). */
 export default function LandscapeProjectsPage() {
-  const { can, activeCompany } = useAuth();
+  const { can, activeCompany, isSuperAdmin } = useAuth();
+  const { companyParams, Filter } = useCompanyFilter();
   const toast = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
@@ -31,8 +33,8 @@ export default function LandscapeProjectsPage() {
   const fdQ = useQuery({ queryKey: ['landscape-form', activeCompany?.id], queryFn: () => api.get('/landscape/form-data').then((r) => r.data.data), enabled: Boolean(activeCompany) });
   const fd = fdQ.data;
   const listQ = useQuery({
-    queryKey: ['landscape', activeCompany?.id, status, search, page],
-    queryFn: () => api.get('/landscape/projects', { params: { status: status || undefined, search: search || undefined, page } }).then((r) => r.data),
+    queryKey: ['landscape', activeCompany?.id, companyParams, status, search, page],
+    queryFn: () => api.get('/landscape/projects', { params: { ...companyParams, status: status || undefined, search: search || undefined, page } }).then((r) => r.data),
     enabled: Boolean(activeCompany),
     placeholderData: keepPreviousData,
   });
@@ -90,6 +92,8 @@ export default function LandscapeProjectsPage() {
         <StatCard label="Completed" value={sum.completed ?? 0} tone="good" />
       </div>
 
+      {isSuperAdmin && <div className="flex justify-end"><Filter /></div>}
+
       <Card className="p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Status">
@@ -121,7 +125,7 @@ export default function LandscapeProjectsPage() {
               <tbody>
                 {rows.map((p) => (
                   <tr key={p.id} className="border-b border-line/60 last:border-0 align-top">
-                    <td className="px-4 py-2.5"><Link to={`/landscape/${p.id}`} className="font-medium text-leaf hover:underline">{p.title}</Link><div className="tnum text-xs text-muted">{p.project_no} · {p.location}</div></td>
+                    <td className="px-4 py-2.5"><Link to={`/landscape/${p.id}`} className="font-medium text-leaf hover:underline">{p.title}</Link><div className="tnum text-xs text-muted">{p.company ? `${p.company} · ` : ''}{p.project_no} · {p.location}</div></td>
                     <td className="px-4 py-2.5"><div>{p.customer_name || '—'}</div><div className="text-xs text-muted">{p.site_address}{p.site_area_sqft ? ` · ${p.site_area_sqft} sq ft` : ''}</div></td>
                     <td className="px-4 py-2.5 text-muted">{p.service}</td>
                     <td className="px-4 py-2.5 text-xs text-muted">{p.start_date ? `${formatDate(p.start_date)}${p.end_date ? ` – ${formatDate(p.end_date)}` : ''}` : (p.visit_date ? `Visit ${formatDate(p.visit_date)}` : '—')}</td>

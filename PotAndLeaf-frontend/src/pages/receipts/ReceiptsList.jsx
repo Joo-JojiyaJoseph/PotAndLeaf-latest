@@ -1,3 +1,4 @@
+import BranchField from '../../components/BranchField';
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -43,7 +44,7 @@ function RecordReceiptModal({ open, onClose, prefill, filterCompanyId, companyPa
   const queryClient = useQueryClient();
   const toast = useToast();
   const { formCompanyId, setFormCompanyId, targetCompanyId, companyRequest } = useFormCompany(filterCompanyId);
-  const [form, setForm] = useState({ customer_id: '', sale_id: '', amount: '', discount: '', mode: 'cash', receipt_date: today(), reference: '', notes: '', is_advance: false });
+  const [form, setForm] = useState({ customer_id: '', sale_id: '', amount: '', discount: '', mode: 'cash', receipt_date: today(), reference: '', notes: '', is_advance: false, location_id: '' });
   const [errors, setErrors] = useState({});
   const [applied, setApplied] = useState(null);
 
@@ -71,6 +72,7 @@ function RecordReceiptModal({ open, onClose, prefill, filterCompanyId, companyPa
         amount: Number(form.amount) || 0, mode: form.mode, receipt_date: form.receipt_date,
         reference: form.reference || null, notes: form.notes || null,
         is_advance: form.is_advance,
+        location_id: form.location_id || undefined,
         // A discount on the final amount: clears dues like money, but no cash moves.
         discount_amount: !form.is_advance && Number(form.discount) > 0 ? Number(form.discount) : undefined,
       }, withCompany(targetCompanyId || writeCompanyId(prefill, party, filterCompanyId)));
@@ -113,6 +115,7 @@ function RecordReceiptModal({ open, onClose, prefill, filterCompanyId, companyPa
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormCompanyField value={formCompanyId} onChange={(id) => { setFormCompanyId(id); setForm((f) => ({ ...f, customer_id: '', sale_id: '' })); }} className="sm:col-span-2" />
+        <BranchField companyId={targetCompanyId} value={form.location_id} onChange={(v) => setForm((x) => ({ ...x, location_id: v }))} className="sm:col-span-2" hint="The money goes into this branch's book." />
         <Field label="Customer" required error={err('customer_id')}>
           <Select value={form.customer_id} onChange={(e) => setForm((f) => ({ ...f, customer_id: e.target.value, sale_id: '' }))} className={selectCls}>
             <option value="">Select customer…</option>
@@ -380,7 +383,7 @@ export default function ReceiptsList() {
       )}
 
       {tab === 'history' && (
-        <ListToolbar lf={lf} placeholder={'Search receipt no., reference or customer…'}
+        <ListToolbar lf={lf} withLocation companyParams={companyParams} placeholder={'Search receipt no., reference or customer…'}
           onExport={() => exportList({ url: '/customer-receipts', params: { ...companyParams, ...lf.filters }, filename: 'customer-receipts', columns: [['Receipt no', (r) => r.receipt_no], ['Date', (r) => r.receipt_date], ['Customer', (r) => r.customer_name], ['Bill no', (r) => r.sale_no], ['Amount', (r) => r.amount], ['Mode', (r) => r.mode], ['Reference', (r) => r.reference], ['Advance', (r) => r.is_advance ? "yes" : "no"]] })} />
       )}
       {tab === 'history' && (

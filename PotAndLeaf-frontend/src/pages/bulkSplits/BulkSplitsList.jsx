@@ -73,7 +73,7 @@ export default function BulkSplitsList() {
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search split no…" className="pl-9" />
       </div>
 
-      <ListToolbar lf={lf} placeholder={''} withSearch={false}
+      <ListToolbar lf={lf} withLocation companyParams={companyParams} placeholder={''} withSearch={false}
         onExport={() => exportList({ url: '/bulk-splits', params: { ...companyParams, status, ...lf.filters, search: debounced }, filename: 'bulk-splits', columns: [['Split no', (r) => r.split_no], ['Date', (r) => r.split_date], ['Bulk item', (r) => r.source_product_name], ['Qty used', (r) => r.source_qty], ['Pieces made', (r) => r.split_total_qty], ['Cost', (r) => r.total_cost], ['Status', (r) => r.status]] })} />
 
       <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line">

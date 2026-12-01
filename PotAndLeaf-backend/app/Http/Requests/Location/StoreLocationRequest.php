@@ -19,7 +19,7 @@ class StoreLocationRequest extends FormRequest
 
         return [
             'name'       => ['required', 'string', 'max:120'],
-            'code'       => ['required', 'string', 'max:30', Rule::unique('locations', 'code')->where('company_id', $companyId)->ignore($id)],
+            'code'       => ['nullable', 'string', 'max:30', Rule::unique('locations', 'code')->where('company_id', $companyId)->ignore($id)],
             'type'       => ['required', 'in:godown,shop'],
             'is_default' => ['boolean'],
             'is_active'  => ['boolean'],

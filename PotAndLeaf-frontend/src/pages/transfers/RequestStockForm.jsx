@@ -125,10 +125,16 @@ export default function RequestStockForm() {
 
       <Card className="p-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Field label="Stock is needed at" required>
-            <SearchSelect value={toLocationId} onChange={changeTo}
-              options={locations.map((l) => ({ value: String(l.id), label: `${l.name} (${typeLabel(l.type)})` }))} placeholder="Select branch or godown…" />
-          </Field>
+          {data?.my_location_id ? (
+            <Field label="Stock is needed at">
+              <div className="flex h-10 items-center rounded-xl border border-line bg-surface px-3 text-sm font-medium">{to ? `${to.name} (${typeLabel(to.type)})` : '…'}</div>
+            </Field>
+          ) : (
+            <Field label="Stock is needed at" required>
+              <SearchSelect value={toLocationId} onChange={changeTo}
+                options={locations.map((l) => ({ value: String(l.id), label: `${l.name} (${typeLabel(l.type)})` }))} placeholder="Select branch or godown…" />
+            </Field>
+          )}
           <Field label="Search product">
             <Input icon={MagnifyingGlassIcon} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Product name or SKU…" />
           </Field>

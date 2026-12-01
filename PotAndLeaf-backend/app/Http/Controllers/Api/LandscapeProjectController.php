@@ -36,10 +36,12 @@ class LandscapeProjectController extends Controller
     public function index(Request $request): JsonResponse
     {
         $this->allow($request, 'landscape.view');
-        $companyId = $this->company($request)->id;
+        // Super admin: null = every company (the Company filter); everyone else: their own company.
+        $companyId = $this->listCompanyId($request);
+        $scope = fn ($q) => $companyId === null ? $q : $q->forCompany($companyId);
         $search = trim((string) $request->query('search', ''));
 
-        $page = LandscapeProject::query()->forCompany($companyId)->with('location:id,name')
+        $page = $scope(LandscapeProject::query())->with('location:id,name', 'company:id,name')
             ->when(filled($request->query('status')), fn ($q) => $q->where('status', $request->query('status')))
             ->when(filled($request->query('location_id')), fn ($q) => $q->where('location_id', $request->query('location_id')))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('title', 'like', "%{$search}%")->orWhere('project_no', 'like', "%{$search}%")->orWhere('customer_name', 'like', "%{$search}%")->orWhere('site_address', 'like', "%{$search}%")))
@@ -53,9 +55,9 @@ class LandscapeProjectController extends Controller
                 'total' => $page->total(), 'from' => $page->firstItem(), 'to' => $page->lastItem(),
             ],
             'summary' => [
-                'open'      => LandscapeProject::forCompany($companyId)->whereIn('status', ['enquiry', 'quoted', 'approved', 'in_progress'])->count(),
-                'quoted'    => (float) LandscapeProject::forCompany($companyId)->whereIn('status', ['quoted', 'approved', 'in_progress'])->sum('quoted_amount'),
-                'completed' => LandscapeProject::forCompany($companyId)->where('status', 'completed')->count(),
+                'open'      => $scope(LandscapeProject::query())->whereIn('status', ['enquiry', 'quoted', 'approved', 'in_progress'])->count(),
+                'quoted'    => (float) $scope(LandscapeProject::query())->whereIn('status', ['quoted', 'approved', 'in_progress'])->sum('quoted_amount'),
+                'completed' => $scope(LandscapeProject::query())->where('status', 'completed')->count(),
             ],
             'message' => null,
         ]);
@@ -78,7 +80,7 @@ class LandscapeProjectController extends Controller
     public function update(Request $request, LandscapeProject $landscapeProject): JsonResponse
     {
         $this->allow($request, 'landscape.manage');
-        abort_unless((string) $landscapeProject->company_id === (string) $this->company($request)->id, 404);
+        abort_unless($request->user()->is_super_admin || (string) $landscapeProject->company_id === (string) $this->company($request)->id, 404);
         $landscapeProject->update($this->validated($request, $landscapeProject->company_id));
 
         return $this->ok($this->row($landscapeProject->fresh('location:id,name')), 'Project updated.');
@@ -87,7 +89,7 @@ class LandscapeProjectController extends Controller
     public function destroy(Request $request, LandscapeProject $landscapeProject): JsonResponse
     {
         $this->allow($request, 'landscape.manage');
-        abort_unless((string) $landscapeProject->company_id === (string) $this->company($request)->id, 404);
+        abort_unless($request->user()->is_super_admin || (string) $landscapeProject->company_id === (string) $this->company($request)->id, 404);
         if (in_array($landscapeProject->status, ['in_progress', 'completed'], true)) {
             throw ValidationException::withMessages(['status' => 'A project that has started or finished cannot be deleted. Mark it cancelled instead.']);
         }
@@ -145,6 +147,7 @@ class LandscapeProjectController extends Controller
     {
         return [
             'id' => $p->id, 'project_no' => $p->project_no, 'title' => $p->title,
+            'company' => $p->relationLoaded('company') ? $p->company?->name : null,
             'location_id' => $p->location_id, 'location' => $p->location?->name,
             'customer_id' => $p->customer_id, 'customer_name' => $p->customer_name, 'customer_phone' => $p->customer_phone,
             'service_type' => $p->service_type, 'service' => LandscapeProject::SERVICES[$p->service_type] ?? $p->service_type,

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftIcon, PrinterIcon } from '@heroicons/react/24/outline';
+import BranchField from '../../components/BranchField';
 import api, { withCompany } from '../../lib/api';
 import { defaultCreateCompanyId } from '../../lib/recordCompany';
 import { useAuth } from '../../context/AuthContext';
@@ -36,6 +37,7 @@ export default function ProductForm() {
   const isEdit = Boolean(id);
   const [form, setForm] = useState(blank);
   const presetCompanyId = searchParams.get('company_id') ?? '';
+  const [openingLocationId, setOpeningLocationId] = useState('');
   const [formCompanyId, setFormCompanyId] = useState(() => defaultCreateCompanyId({ filterCompanyId: presetCompanyId, companyId }));
   const [barcode, setBarcode] = useState('');
   const [errors, setErrors] = useState({});
@@ -137,6 +139,7 @@ export default function ProductForm() {
     delete payload.subcategory_id;
     delete payload.sku;
     delete payload.brand_id;
+    if (!isEdit && Number(form.opening_stock) > 0 && openingLocationId) payload.opening_location_id = openingLocationId;
     ['gst_rate', 'cost_price', 'mrp', 'dealer_price', 'wholesale_price', 'retail_price', 'opening_stock'].forEach(
       (k) => (payload[k] = payload[k] === '' || payload[k] == null ? 0 : Number(payload[k])),
     );
@@ -322,6 +325,9 @@ export default function ProductForm() {
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               <Field label="Reorder level"><Input type="number" step="0.01" value={form.reorder_level} placeholder={formData?.reorder_default != null ? String(formData.reorder_default) : ''} onChange={set('reorder_level')} />{formData?.reorder_default != null && <span className="block text-xs text-muted">Company default {formData.reorder_default} (Settings). Left empty = default.</span>}</Field>
               <Field label="Opening stock"><Input type="number" step="0.01" min="0" value={form.opening_stock} onChange={set('opening_stock')} /></Field>
+              {!isEdit && Number(form.opening_stock) > 0 && companyReady && (
+                <BranchField companyId={targetCompanyId} value={openingLocationId} onChange={setOpeningLocationId} label="Opening stock at" hint="Which branch or godown holds it." />
+              )}
               {isEdit && existing?.current_stock != null && (
                 <Field label="Stock on hand">
                   <Input value={existing.current_stock} disabled readOnly className="bg-paper text-muted" />

@@ -92,7 +92,6 @@ export default function PurchaseOrderDetail() {
           <InfoItem label="Address" value={[po.supplier?.address_line1, po.supplier?.city, po.supplier?.state].filter(Boolean).join(', ') || po.supplier?.address} />
           <InfoItem label="PO date" value={formatDate(po.po_date)} />
           <InfoItem label="Expected" value={po.expected_date ? formatDate(po.expected_date) : null} />
-          <InfoItem label="Est. total" value={formatCurrency(po.grand_total)} mono />
           <InfoItem label="Prepared by" value={po.created_by_name} />
           <InfoItem label="Notes" value={po.notes} />
         </InfoGrid>
@@ -105,10 +104,6 @@ export default function PurchaseOrderDetail() {
               <th className="microlabel py-2 pr-3 font-semibold">Product</th>
               <th className="microlabel px-3 py-2 font-semibold">SKU</th>
               <th className="microlabel px-3 py-2 text-right font-semibold">Qty</th>
-              <th className="microlabel px-3 py-2 text-right font-semibold">Rate</th>
-              <th className="microlabel px-3 py-2 text-right font-semibold">GST %</th>
-              <th className="microlabel px-3 py-2 text-right font-semibold">Taxable</th>
-              <th className="microlabel py-2 pl-3 text-right font-semibold">Total</th>
             </tr></thead>
             <tbody>
               {(po.items ?? []).map((it) => (
@@ -123,18 +118,9 @@ export default function PurchaseOrderDetail() {
                   </td>
                   <td className="px-3 py-2 text-muted">{it.sku || '—'}</td>
                   <td className="tnum px-3 py-2 text-right text-muted">{it.qty}</td>
-                  <td className="tnum px-3 py-2 text-right text-muted">{formatCurrency(it.rate)}</td>
-                  <td className="tnum px-3 py-2 text-right text-muted">{it.gst_rate}%</td>
-                  <td className="tnum px-3 py-2 text-right text-muted">{formatCurrency(it.taxable_value)}</td>
-                  <td className="tnum py-2 pl-3 text-right font-medium">{formatCurrency(it.line_total)}</td>
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr className="border-t border-line"><td colSpan="5" /><td className="px-3 py-1.5 text-right text-muted">Subtotal</td><td className="tnum py-1.5 pl-3 text-right">{formatCurrency(po.subtotal)}</td></tr>
-              <tr><td colSpan="5" /><td className="px-3 py-1.5 text-right text-muted">Tax</td><td className="tnum py-1.5 pl-3 text-right">{formatCurrency(po.tax_total)}</td></tr>
-              <tr><td colSpan="5" /><td className="px-3 py-1.5 text-right font-semibold">Grand total</td><td className="tnum py-1.5 pl-3 text-right font-semibold">{formatCurrency(po.grand_total)}</td></tr>
-            </tfoot>
           </table>
         </div>
       </Section>

@@ -122,8 +122,13 @@ class ReceiptService
                 ]);
             }
 
+            // Money taken against an invoice belongs to the branch of that invoice.
+            $billId = $allocations !== [] ? ($allocations[0]['sale_id'] ?? null) : ($data['sale_id'] ?? null);
+            $billBranch = ($billId && \App\Support\BranchScope::tableHasLocation('customer_receipts')) ? Sale::query()->whereKey($billId)->value('location_id') : null;
+
             $receipt = CustomerReceipt::create([
                 'company_id'   => $companyId,
+                ...($billBranch ? ['location_id' => $billBranch] : []),
                 'customer_id'  => $data['customer_id'],
                 'sale_id'      => $allocations === [] ? ($data['sale_id'] ?? null) : null,
                 'receipt_no'   => $this->nextReceiptNo($companyId),
@@ -258,6 +263,7 @@ class ReceiptService
 
         $receipt = CustomerReceipt::create([
             'company_id'   => $sale->company_id,
+            ...($sale->location_id && \App\Support\BranchScope::tableHasLocation('customer_receipts') ? ['location_id' => $sale->location_id] : []),
             'customer_id'  => $sale->customer_id,
             'sale_id'      => $sale->id,
             'receipt_no'   => $this->nextReceiptNo($sale->company_id),

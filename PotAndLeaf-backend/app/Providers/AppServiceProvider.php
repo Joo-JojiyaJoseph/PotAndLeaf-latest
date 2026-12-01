@@ -32,7 +32,7 @@ class AppServiceProvider extends ServiceProvider
                 $this->whereDate($dateColumn, '<=', $filters['to']);
             }
             // ?location_id= — one branch or godown. Only applies to records that carry a location.
-            $locationId = $filters['location_id'] ?? request()->query('location_id');
+            $locationId = \App\Support\BranchScope::id() ?: ($filters['location_id'] ?? request()->query('location_id'));
             if (filled($locationId) && is_string($locationId)) {
                 $table = $this->getModel()->getTable();
                 static $hasLocation = [];

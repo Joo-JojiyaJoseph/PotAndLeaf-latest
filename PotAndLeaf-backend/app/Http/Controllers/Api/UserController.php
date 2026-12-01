@@ -61,6 +61,19 @@ class UserController extends Controller
             throw $e;
         }
 
+        // Each person's branch / godown (company_user.location_id) for the list and the edit form.
+        if (Schema::hasColumn('company_user', 'location_id')) {
+            $ids = $users->getCollection()->pluck('id')->all();
+            $rows = DB::table('company_user')->whereIn('user_id', $ids)->whereNotNull('location_id')
+                ->when($companyId !== null, fn ($q) => $q->where('company_id', $companyId))->get(['user_id', 'location_id']);
+            $locs = Location::whereIn('id', $rows->pluck('location_id')->unique())->get(['id', 'name', 'type'])->keyBy('id');
+            $byUser = $rows->groupBy('user_id')->map(fn ($g) => $locs[$g->first()->location_id] ?? null);
+            $users->getCollection()->each(function ($u) use ($byUser) {
+                $l = $byUser[$u->id] ?? null;
+                $u->setAttribute('location_info', $l ? ['id' => $l->id, 'name' => $l->name, 'type' => $l->type] : null);
+            });
+        }
+
         return $this->ok(UserResource::collection($users));
     }
 
@@ -258,7 +271,9 @@ class UserController extends Controller
             'companies:id,name',
             'roles' => fn ($q) => $q->wherePivot('company_id', $companyId),
         ]);
-        $locationId = $user->locationIdFor($companyId);
+        $locationId = Schema::hasColumn('company_user', 'location_id')
+            ? DB::table('company_user')->where('user_id', $user->id)->where('company_id', $companyId)->value('location_id')
+            : null;
         $location = $locationId ? Location::find($locationId, ['id', 'name', 'type']) : null;
         $user->setAttribute('location_info', $location ? ['id' => $location->id, 'name' => $location->name, 'type' => $location->type] : null);
 

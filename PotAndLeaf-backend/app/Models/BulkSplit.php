@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class BulkSplit extends Model
 {
-    use HasAuditColumns, HasFactory, HasUuids;
+    use HasAuditColumns, HasFactory, HasUuids, \App\Models\Concerns\BelongsToBranch;
 
     protected $fillable = [
         'company_id', 'source_product_id', 'source_batch_id', 'source_purchase_id', 'source_product_name', 'split_no',

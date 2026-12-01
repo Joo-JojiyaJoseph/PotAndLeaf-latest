@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import BranchField from '../../components/BranchField';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftIcon, PlusIcon, TrashIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import api, { withCompany } from '../../lib/api';
@@ -10,7 +11,7 @@ import { useConfirm } from '../../lib/confirm';
 import { MediaImg } from '../../components/media';
 
 const today = todayISO;
-const emptyLine = () => ({ product_id: '', qty: '', rate: '', gst_rate: '' });
+const emptyLine = () => ({ product_id: '', qty: '' });
 const selectCls = 'h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm focus:outline-none focus:ring-2 focus:ring-leaf/25';
 const numInput = 'h-9 w-full rounded-[10px] border border-line bg-surface px-2 text-right text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-leaf/30';
 
@@ -21,7 +22,7 @@ export default function PurchaseOrderForm() {
   const { activeCompany, isSuperAdmin, companies, companyId } = useAuth();
   const presetCompanyId = searchParams.get('company_id') ?? '';
   const [formCompanyId, setFormCompanyId] = useState(() => (presetCompanyId && presetCompanyId !== 'all' ? String(presetCompanyId) : ''));
-  const [header, setHeader] = useState({ supplier_id: '', po_date: today(), expected_date: '', notes: '' });
+  const [header, setHeader] = useState({ supplier_id: '', po_date: today(), expected_date: '', notes: '', location_id: '' });
   const [lines, setLines] = useState([emptyLine()]);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -60,7 +61,7 @@ export default function PurchaseOrderForm() {
 
   function onPickProduct(i, productId) {
     const p = productMap[productId];
-    setLine(i, { product_id: productId, rate: p ? String(p.cost_price) : '', gst_rate: p ? String(p.gst_rate) : '' });
+    setLine(i, { product_id: productId });
   }
 
   function onCompanyChange(id) {
@@ -86,7 +87,7 @@ export default function PurchaseOrderForm() {
         setHeader((h) => ({ ...h, supplier_id: sug[0].supplier_id }));
       }
       if (sug.length === 0) { setErrors({ _: ['Nothing is at or below its reorder level right now.'] }); return; }
-      setLines(sug.map((s) => ({ product_id: s.product_id, qty: String(s.suggested_qty), rate: String(s.rate), gst_rate: String(s.gst_rate) })));
+      setLines(sug.map((s) => ({ product_id: s.product_id, qty: String(s.suggested_qty) })));
     } finally { setLoadingSug(false); }
   }
 
@@ -98,9 +99,9 @@ export default function PurchaseOrderForm() {
     setErrors({}); setSaving(true);
     try {
       const res = await api.post('/purchase-orders', {
-        supplier_id: header.supplier_id, po_date: header.po_date,
+        supplier_id: header.supplier_id, po_date: header.po_date, location_id: header.location_id || undefined,
         expected_date: header.expected_date || null, notes: header.notes || null,
-        items: lines.filter((l) => l.product_id).map((l) => ({ product_id: l.product_id, qty: Number(l.qty) || 0, rate: Number(l.rate) || 0, gst_rate: Number(l.gst_rate) || 0 })),
+        items: lines.filter((l) => l.product_id).map((l) => ({ product_id: l.product_id, qty: Number(l.qty) || 0 })),
         allow_duplicate: allowDuplicate,
       }, companyCfg);
       const cid = res.data.data.company_id ?? targetCompanyId;
@@ -165,6 +166,7 @@ export default function PurchaseOrderForm() {
 
       <Card className="p-5">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <BranchField companyId={targetCompanyId} value={header.location_id} onChange={(v) => setHeader((h) => ({ ...h, location_id: v }))} hint="The order is for this branch or godown." />
           <Field label="Supplier" required error={err('supplier_id')}>
             <Select value={header.supplier_id} onChange={(e) => setHeader((h) => ({ ...h, supplier_id: e.target.value }))} className={selectCls}>
               <option value="">Select…</option>
@@ -215,7 +217,7 @@ export default function PurchaseOrderForm() {
         </div>
         <div className="flex items-center justify-between border-t border-line px-3 py-2">
           <Button variant="ghost" size="sm" onClick={() => setLines((p) => [...p, emptyLine()])}><PlusIcon className="size-4" /> Add item</Button>
-          <p className="text-xs text-muted">Prices are applied when this order is received as a purchase.</p>
+          <p className="text-xs text-muted">Only the product and quantity go on a purchase order. The price is entered when the goods are received as a purchase.</p>
         </div>
         {err('items') && <p className="px-3 pb-2 text-xs text-danger">{err('items')}</p>}
       </Card>

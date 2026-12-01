@@ -57,7 +57,7 @@ class PurchaseOrderController extends Controller
         $company = $this->company($request);
         $this->allow($request, 'po.view');
 
-        return $this->ok(['suggestions' => $this->orders->reorderSuggestions($company->id)]);
+        return $this->ok(['suggestions' => $this->orders->reorderSuggestions($company->id, $request->query('location_id'))]);
     }
 
     public function reorderReport(Request $request): JsonResponse
@@ -65,7 +65,7 @@ class PurchaseOrderController extends Controller
         $this->allow($request, 'po.view');
         $companyId = $this->listCompanyId($request) ?? $this->company($request)->id;
 
-        return $this->ok($this->orders->reorderReport($companyId));
+        return $this->ok($this->orders->reorderReport($companyId, [], $request->query('location_id')));
     }
 
     public function exportReorder(Request $request): Response
@@ -79,7 +79,7 @@ class PurchaseOrderController extends Controller
         $layout = $request->query('layout') === 'flat' ? 'flat' : 'supplier';
         // The screen sends what was picked there (supplier, qty, ticked) so the PDF matches it.
         $choices = json_decode((string) $request->query('choices', ''), true);
-        $report = $this->orders->reorderReport($company->id, is_array($choices) ? $choices : []);
+        $report = $this->orders->reorderReport($company->id, is_array($choices) ? $choices : [], $request->query('location_id'));
 
         $pdf = Pdf::loadView('pdf.reorder-report', [
             'company'      => $company,

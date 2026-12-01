@@ -47,7 +47,9 @@ class CompanyResource extends JsonResource
             'users_count'  => $this->when($this->users_count !== null, $this->users_count),
             // NB: `locations` above is a legacy TEXT column on companies, which hides the relation of the same
             // name ($company->locations returns the text). So the branches / godowns go out as `branches`.
-            'branches'     => $this->whenLoaded('locations', fn () => $this->resource->getRelation('locations')->map(fn ($l) => ['id' => $l->id, 'code' => $l->code, 'name' => $l->name, 'type' => $l->type, 'is_default' => (bool) $l->is_default, 'is_active' => (bool) $l->is_active, 'is_landscape' => (bool) $l->is_landscape])->values()),
+            'branches_count' => $this->when(isset($this->resource->branches_count), fn () => (int) $this->resource->branches_count),
+            'godowns_count'  => $this->when(isset($this->resource->godowns_count), fn () => (int) $this->resource->godowns_count),
+            'branches'     => $this->whenLoaded('branchRows', fn () => $this->resource->getRelation('branchRows')->map(fn ($l) => ['id' => $l->id, 'code' => $l->code, 'name' => $l->name, 'type' => $l->type, 'is_default' => (bool) $l->is_default, 'is_active' => (bool) $l->is_active, 'is_landscape' => (bool) $l->is_landscape])->values()),
             'created_at'   => $this->created_at?->toIso8601String(),
             'updated_at'   => $this->updated_at?->toIso8601String(),
             'statistics'   => $this->when($this->statistics !== null, $this->statistics),

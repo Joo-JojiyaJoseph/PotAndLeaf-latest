@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import BranchField from '../../components/BranchField';
 import { ArrowLeftIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import api, { withCompany } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
@@ -108,6 +109,7 @@ export default function ProductionForm() {
   const [marginValue, setMarginValue] = useState('');
   const [outputQty, setOutputQty] = useState('1');
   const [supervisorId, setSupervisorId] = useState('');
+  const [locationId, setLocationId] = useState('');
   const [orderDate, setOrderDate] = useState(today());
   const [notes, setNotes] = useState('');
   const [multiStage, setMultiStage] = useState(false);
@@ -262,6 +264,7 @@ export default function ProductionForm() {
       notes: notes || null,
       complete,
     };
+    if (!isEdit && locationId) body.location_id = locationId;
     body.setting_charge = settingN;
     body.misc_charge = miscN;
     body.margin_type = marginType;
@@ -396,6 +399,12 @@ export default function ProductionForm() {
             </Select>
           </Field>
           <p className="mt-1.5 text-xs text-muted">Super admin only. Completing still consumes materials and adds finished stock.</p>
+        </Card>
+      )}
+
+      {!isEdit && companyReady && (
+        <Card className="p-5">
+          <BranchField companyId={targetCompanyId} value={locationId} onChange={setLocationId} hint="The material is used from this branch's stock and the finished plants are added here." />
         </Card>
       )}
 

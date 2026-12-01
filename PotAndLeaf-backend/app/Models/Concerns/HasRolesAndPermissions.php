@@ -26,7 +26,7 @@ trait HasRolesAndPermissions
     protected array $godownCache = [];
 
     /** A godown user can only work with stock transfers. */
-    public const GODOWN_MODULES = ['transfers'];
+    public const GODOWN_MODULES = ['transfers', 'expenses'];
 
     public const GODOWN_EXTRA = [];
 
@@ -119,6 +119,11 @@ trait HasRolesAndPermissions
         $id = Schema::hasColumn('company_user', 'location_id')
             ? DB::table('company_user')->where('user_id', $this->getKey())->where('company_id', $companyId)->value('location_id')
             : null;
+
+        // An Administrator acts as head office of the company: never limited to one branch.
+        if ($id && $this->hasRole('administrator', $companyId)) {
+            $id = null;
+        }
 
         return $this->locationIdCache[$companyId] = $id ? (string) $id : null;
     }

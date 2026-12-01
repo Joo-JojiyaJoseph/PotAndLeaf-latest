@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SupplierPayment extends Model
 {
-    use HasAuditColumns, HasFactory, HasUuids;
+    use HasAuditColumns, HasFactory, HasUuids, \App\Models\Concerns\BelongsToBranch;
 
     protected $fillable = [
         'company_id', 'supplier_id', 'purchase_id', 'payment_no',

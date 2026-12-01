@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CustomerReceipt extends Model
 {
-    use HasAuditColumns, HasFactory, HasUuids;
+    use HasAuditColumns, HasFactory, HasUuids, \App\Models\Concerns\BelongsToBranch;
 
     protected $fillable = [
         'company_id', 'customer_id', 'sale_id', 'advance_order_id', 'receipt_no',

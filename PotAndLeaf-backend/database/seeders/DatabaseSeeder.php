@@ -14,9 +14,9 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             AdminRoleSeeder::class,
             StandardRolesSeeder::class, 
-            BranchUserSeeder::class,
             LookupSeeder::class,
-            LocationSeeder::class,
+            LocationSeeder::class,   // before BranchUserSeeder: branch logins are tied to a location
+            BranchUserSeeder::class,
             SupplierSeeder::class,
             ProductSeeder::class,
             CustomerSeeder::class,

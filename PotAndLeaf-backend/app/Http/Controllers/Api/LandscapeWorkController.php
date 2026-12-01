@@ -310,7 +310,7 @@ class LandscapeWorkController extends Controller
         $companyId = $p->company_id;
         $p->load(['location:id,name', 'estimates.items', 'entries']);
         $finance = $request->user()->hasPermission('landscape.finance', $companyId);
-        $company = $request->attributes->get('company');
+        $company = \App\Models\Company::find($companyId) ?? $request->attributes->get('company');
         $out = [
             'project'  => $this->projectRow($p),
             'company'  => ['name' => $company?->name, 'legal_name' => $company?->legal_name, 'address' => $company?->address, 'phone' => $company?->phone, 'gst_number' => $company?->gst_number, 'email' => $company?->email],
@@ -595,7 +595,7 @@ class LandscapeWorkController extends Controller
 
     private function own(Request $request, LandscapeProject $p): void
     {
-        abort_unless((string) $p->company_id === (string) $request->attributes->get('company')->id, 404);
+        abort_unless($request->user()->is_super_admin || (string) $p->company_id === (string) $request->attributes->get('company')->id, 404);
     }
 
     private function allow(Request $request, string $permission): void

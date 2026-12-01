@@ -25,7 +25,7 @@ class BatchPurchaseOrderRequest extends FormRequest
             'orders.*.items'       => ['required', 'array', 'min:1'],
             'orders.*.items.*.product_id' => ['required', 'uuid', Rule::exists('products', 'id')->where('company_id', $companyId)],
             'orders.*.items.*.qty'        => ['required', 'numeric', 'gt:0'],
-            'orders.*.items.*.rate'       => ['required', 'numeric', 'min:0'],
+            'orders.*.items.*.rate'       => ['nullable', 'numeric', 'min:0'],
             'orders.*.items.*.gst_rate'   => ['nullable', 'numeric', 'min:0'],
         ];
     }

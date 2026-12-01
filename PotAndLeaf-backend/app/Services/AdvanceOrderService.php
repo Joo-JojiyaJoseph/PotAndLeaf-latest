@@ -116,6 +116,7 @@ class AdvanceOrderService
             $order->loadMissing('items');
             $sale = $this->createSale->handle($order->company_id, [
                 'customer_id'  => $order->customer_id,
+                'location_id'  => $order->location_id,
                 'sale_date'    => now()->toDateString(),
                 'is_interstate' => false,
                 'payment_mode' => 'credit',

@@ -52,7 +52,7 @@ class BackorderController extends Controller
                 'retail_price' => (float) $p->retail_price, 'gst_rate' => (float) $p->gst_rate,
             ]);
 
-        $locations = Location::forCompany($company->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('name')
+        $locations = Location::forCompany($company->id)->where('is_active', true)->when(\App\Support\BranchScope::id(), fn ($q, $own) => $q->whereKey($own))->orderByDesc('is_default')->orderBy('name')
             ->get(['id', 'name'])
             ->map(fn ($l) => ['id' => $l->id, 'name' => $l->name]);
 

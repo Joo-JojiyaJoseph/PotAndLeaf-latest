@@ -12,6 +12,7 @@ class CreateProduct
     public function __construct(
         private readonly ProductRepositoryInterface $products,
         private readonly InventoryService $inventory,
+        private readonly \App\Services\LocationStockService $locationStock,
     ) {}
 
     /** @param array<string,mixed> $data */
@@ -30,6 +31,8 @@ class CreateProduct
             }
 
             $opening = (float) ($data['opening_stock'] ?? 0);
+            $openingLocationId = $data['opening_location_id'] ?? null;
+            unset($data['opening_location_id']);
 
             $product = $this->products->create([
                 ...$data,
@@ -52,6 +55,15 @@ class CreateProduct
                 );
                 $product->save();
                 $this->inventory->adjustOpeningBatch($product, $opening);
+                // Opening stock in a branch / godown other than the main one: put it on that location's row
+                // (the main location simply holds whatever the others do not).
+                if (filled($openingLocationId)) {
+                    $loc = \App\Models\Location::forCompany($companyId)->where('is_active', true)->find($openingLocationId);
+                    if (! $loc) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['opening_location_id' => 'Choose a branch or godown of this company.']);
+                    }
+                    $this->locationStock->adjust($companyId, $loc->id, $product->id, 'in', $opening);
+                }
             }
 
             return $product->load('suppliers');

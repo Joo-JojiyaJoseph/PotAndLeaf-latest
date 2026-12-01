@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AdvanceOrder extends Model
 {
-    use HasAuditColumns, HasFactory, HasUuids;
+    use HasAuditColumns, HasFactory, HasUuids, \App\Models\Concerns\BelongsToBranch;
 
     protected $fillable = [
         'company_id', 'customer_id', 'sale_id', 'order_no', 'order_date',

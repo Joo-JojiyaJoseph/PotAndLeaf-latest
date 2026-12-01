@@ -1,9 +1,8 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { PencilSquareIcon } from '@heroicons/react/24/outline';
 import api, { withCompany } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
-import { Badge, Button, Card } from '../../components/ui';
+import { Badge, Card } from '../../components/ui';
 import { DetailHeader, Section, InfoGrid, InfoItem, DetailLoading, DetailError } from '../../components/detail';
 import { formatCurrency } from '../../lib/format';
 
@@ -12,7 +11,7 @@ export default function CategoryDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [sp] = useSearchParams();
-  const { can, companyId } = useAuth();
+  const { companyId } = useAuth();
   const cid = sp.get('company_id') || companyId;
   const cfg = cid ? withCompany(cid) : {};
   const q = useQuery({
@@ -35,9 +34,6 @@ export default function CategoryDetail() {
         backTo="/masters"
         actions={<>
           <Badge tone={c.status === 'active' ? 'active' : 'inactive'}>{c.status}</Badge>
-          {(can('categories.update') || can('subcategories.update')) && (
-            <Button size="sm" variant="outline" onClick={() => navigate('/masters')}><PencilSquareIcon className="size-4" /> Edit in master data</Button>
-          )}
         </>}
       />
 

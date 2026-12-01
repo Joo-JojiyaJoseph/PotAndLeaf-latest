@@ -39,8 +39,12 @@ class CompanyController extends Controller
                         ->orWhere('phone', 'like', "%{$search}%");
                 });
             })
-            ->withCount('users')
-            ->with(['locations' => fn ($q) => $q->orderByDesc('is_default')->orderBy('name')->select(['id', 'company_id', 'name', 'code', 'type', 'is_default', 'is_active', 'is_landscape'])])
+            ->withCount([
+                'users',
+                'branchRows as branches_count' => fn ($q) => $q->where('type', '!=', 'godown'),
+                'branchRows as godowns_count'  => fn ($q) => $q->where('type', 'godown'),
+            ])
+            ->with(['branchRows' => fn ($q) => $q->orderByDesc('is_default')->orderBy('name')->select(['id', 'company_id', 'name', 'code', 'type', 'is_default', 'is_active', 'is_landscape'])])
             ->orderBy('name')
             ->get();
 
@@ -69,7 +73,11 @@ class CompanyController extends Controller
     {
         $this->ensureSuperAdmin($request);
 
-        $company->loadCount('users');
+        $company->loadCount([
+            'users',
+            'branchRows as branches_count' => fn ($q) => $q->where('type', '!=', 'godown'),
+            'branchRows as godowns_count'  => fn ($q) => $q->where('type', 'godown'),
+        ]);
 
         return $this->ok(CompanyResource::withStatistics($company, $this->companyStatistics($company)));
     }

@@ -53,7 +53,7 @@ class RentalController extends Controller
                 'is_rental'         => (bool) $p->is_rental,
                 'rental_daily_rate' => $p->rental_daily_rate !== null ? (float) $p->rental_daily_rate : null,
             ]);
-        $locations = Location::forCompany($company->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('name')
+        $locations = Location::forCompany($company->id)->where('is_active', true)->when(\App\Support\BranchScope::id(), fn ($q, $own) => $q->whereKey($own))->orderByDesc('is_default')->orderBy('name')
             ->get(['id', 'name', 'is_default'])->map(fn ($l) => ['id' => $l->id, 'name' => $l->name, 'is_default' => (bool) $l->is_default]);
 
         $settings = app(\App\Services\SettingsService::class);

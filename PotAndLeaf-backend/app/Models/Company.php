@@ -57,6 +57,15 @@ class Company extends Model
         return $this->hasMany(Location::class);
     }
 
+    /**
+     * Same rows as locations(), under a name that is not also a column: companies has a legacy text
+     * column called `locations`, which hides that relation (whenLoaded() then reads the text, not the rows).
+     */
+    public function branchRows(): HasMany
+    {
+        return $this->hasMany(Location::class);
+    }
+
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'company_user')

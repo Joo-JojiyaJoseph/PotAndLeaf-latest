@@ -90,6 +90,8 @@ class StoreProductRequest extends FormRequest
             'height_cm'       => ['nullable', 'numeric', 'min:0'],
             'reorder_level'   => ['nullable', 'numeric', 'min:0'],
             'opening_stock'   => ['nullable', 'numeric', 'min:0'],
+            // Which branch / godown the opening stock sits in (blank = the main one).
+            'opening_location_id' => ['nullable', 'uuid'],
             'images'          => ['nullable', 'array'],
             'images.*'        => ['string'],
             'status'          => ['required', new Enum(ProductStatus::class)],

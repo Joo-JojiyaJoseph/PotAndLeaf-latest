@@ -116,6 +116,7 @@ class AccountingController extends Controller
             (int) $request->query('page', 1),
             (int) $request->query('per_page', 50),
             $correctionsOnly,
+            filled($request->query('location_id')) ? (string) $request->query('location_id') : null,
         );
 
         $meta = $payload['meta'];

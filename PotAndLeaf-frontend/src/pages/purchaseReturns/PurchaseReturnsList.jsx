@@ -66,7 +66,7 @@ export default function PurchaseReturnsList() {
         </div>
       </div>
 
-      <ListToolbar lf={lf} placeholder={'Search return no. or supplier…'} withSearch={true}
+      <ListToolbar lf={lf} withLocation companyParams={companyParams} placeholder={'Search return no. or supplier…'} withSearch={true}
         onExport={() => exportList({ url: '/purchase-returns', params: { ...companyParams, status, ...lf.filters }, filename: 'purchase-returns', columns: [['Return no', (r) => r.return_no], ['Date', (r) => r.return_date], ['Purchase no', (r) => r.purchase?.purchase_no], ['Supplier', (r) => r.supplier?.name], ['Reason', (r) => r.reason], ['Total', (r) => r.grand_total], ['Status', (r) => r.status]] })} />
 
       <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line">

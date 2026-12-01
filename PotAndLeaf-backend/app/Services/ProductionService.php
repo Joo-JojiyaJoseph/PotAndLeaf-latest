@@ -331,7 +331,7 @@ class ProductionService
             'company_id'        => $companyId,
             'bom_id'            => $bom->id,
             'output_product_id' => $bom->product_id,
-            'location_id'       => $data['location_id'] ?? null,
+            'location_id'       => $data['location_id'] ?? \App\Support\BranchScope::defaultFor($companyId),
             'supervisor_id'     => $data['supervisor_id'] ?? null,
             'order_no'          => $this->nextOrderNo($companyId),
             'order_date'        => $data['order_date'],
@@ -601,6 +601,7 @@ class ProductionService
         }
 
         $inputCost = 0.0;
+        $branchStock = app(\App\Services\LocationStockService::class);
         foreach ($planRows as $row) {
             $product = Product::forCompany($order->company_id)->lockForUpdate()->find($row['product_id']);
             if (! $product) {
@@ -608,6 +609,9 @@ class ProductionService
             }
             $needed = (float) $row['required_qty'];
             $unitCost = (float) $product->cost_price;
+            // Production uses the material held at its own branch / godown.
+            $branchStock->assertAvailable($order->company_id, $order->location_id, $product->id, $needed, $product->name);
+            $branchStock->adjust($order->company_id, $order->location_id, $product->id, 'out', $needed);
             $this->inventory->post(
                 product: $product, direction: 'out', qty: $needed, unitCost: $unitCost,
                 referenceType: 'production', referenceId: $order->id,
@@ -643,6 +647,7 @@ class ProductionService
         if ($output) {
             $batch = $this->makeProductionBatch($order, $output, $outQty, $unitCost);
 
+            app(\App\Services\LocationStockService::class)->adjust($order->company_id, $order->location_id, $output->id, 'in', $outQty);
             $this->inventory->post(
                 product: $output, direction: 'in', qty: $outQty, unitCost: $unitCost,
                 referenceType: 'production', referenceId: $order->id,
@@ -717,6 +722,7 @@ class ProductionService
 
                 $output = Product::forCompany($order->company_id)->lockForUpdate()->find($order->output_product_id);
                 if ($output) {
+                    app(\App\Services\LocationStockService::class)->adjust($order->company_id, $order->location_id, $output->id, 'out', (float) $order->output_quantity);
                     $this->inventory->post(
                         product: $output, direction: 'out', qty: (float) $order->output_quantity,
                         unitCost: (float) $order->output_unit_cost, referenceType: 'production-cancel',
@@ -768,6 +774,7 @@ class ProductionService
         if (! $product) {
             return;
         }
+        app(\App\Services\LocationStockService::class)->adjust($order->company_id, $order->location_id, $product->id, 'in', (float) $item->qty);
         $this->inventory->post(
             product: $product, direction: 'in', qty: (float) $item->qty,
             unitCost: (float) $item->unit_cost, referenceType: 'production-cancel',

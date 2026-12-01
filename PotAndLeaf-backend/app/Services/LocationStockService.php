@@ -101,6 +101,36 @@ class LocationStockService
             ->all();
     }
 
+    /**
+     * Pieces held at one location for several products: [product_id => qty].
+     * A non-main location reads its own rows; the main one is the company total
+     * minus what the other locations hold and what is in transit.
+     */
+    public function heldAt(string $locationId, array $productIds): array
+    {
+        $location = $this->location($locationId);
+        if (! $location || ! $productIds) {
+            return [];
+        }
+
+        if (! $this->isMain($location->company_id, $location->id)) {
+            return LocationStock::where('location_id', $locationId)->whereIn('product_id', $productIds)
+                ->pluck('qty', 'product_id')->map(fn ($q) => (float) $q)->all();
+        }
+
+        $totals = Product::where('company_id', $location->company_id)->whereIn('id', $productIds)->pluck('current_stock', 'id');
+        $others = LocationStock::where('company_id', $location->company_id)->where('location_id', '!=', $location->id)
+            ->whereIn('product_id', $productIds)->selectRaw('product_id, SUM(qty) as s')->groupBy('product_id')->pluck('s', 'product_id');
+        $moving = $this->inTransit($location->company_id, $productIds);
+
+        $out = [];
+        foreach ($productIds as $id) {
+            $out[$id] = max(0.0, round((float) ($totals[$id] ?? 0) - (float) ($others[$id] ?? 0) - (float) ($moving[$id] ?? 0), 3));
+        }
+
+        return $out;
+    }
+
     /** Pieces of a product that sit at one location right now. */
     public function available(string $locationId, string $productId): float
     {

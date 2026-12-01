@@ -39,10 +39,7 @@ class ProductController extends Controller
 
         // One branch / godown chosen: the Stock shown is what that location holds.
         if (filled($request->query('location_id'))) {
-            $held = \App\Models\LocationStock::query()
-                ->where('location_id', $request->query('location_id'))
-                ->whereIn('product_id', $products->getCollection()->pluck('id'))
-                ->pluck('qty', 'product_id');
+            $held = app(\App\Services\LocationStockService::class)->heldAt((string) $request->query('location_id'), $products->getCollection()->pluck('id')->all());
             $products->getCollection()->each(fn ($p) => $p->setAttribute('current_stock', (float) ($held[$p->id] ?? 0)));
         }
 

@@ -16,10 +16,12 @@ class PurchaseOrderService
     public function __construct(private readonly CreatePurchase $createPurchase) {}
 
     /** Products at or below reorder level, with a suggested top-up qty and preferred supplier. */
-    public function reorderSuggestions(int|string $companyId): array
+    public function reorderSuggestions(int|string $companyId, ?string $locationId = null): array
     {
+        $atBranch = filled($locationId) && app(\App\Services\LocationStockService::class)->isMultiLocation($companyId);
         $products = Product::forCompany($companyId)
-            ->whereColumn('current_stock', '<=', 'reorder_level')
+            // One branch / godown chosen: its own stock decides, so that is checked below instead of on the company total.
+            ->when(! $atBranch, fn ($q) => $q->whereColumn('current_stock', '<=', 'reorder_level'))
             ->where('reorder_level', '>', 0)
             ->with([
                 'category:id,name',
@@ -28,6 +30,12 @@ class PurchaseOrderService
             ])
             ->orderBy('name')
             ->get();
+
+        if ($atBranch) {
+            $held = app(\App\Services\LocationStockService::class)->heldAt((string) $locationId, $products->pluck('id')->all());
+            $products->each(fn (Product $p) => $p->setAttribute('current_stock', (float) ($held[$p->id] ?? 0)));
+            $products = $products->filter(fn (Product $p) => (float) $p->current_stock <= (float) $p->reorder_level)->values();
+        }
 
         $lastRates = $this->lastPurchaseRates($companyId, $products->pluck('id')->all());
         $lastSuppliers = $this->lastPurchaseSuppliers($companyId, $products->pluck('id')->all());
@@ -179,9 +187,9 @@ class PurchaseOrderService
      *         What the person picked on the Reorder screen (supplier, order qty, include tick), by product id —
      *         so the PDF shows exactly what is on screen.
      */
-    public function reorderReport(int|string $companyId, array $choices = []): array
+    public function reorderReport(int|string $companyId, array $choices = [], ?string $locationId = null): array
     {
-        $lines = $this->reorderSuggestions($companyId);
+        $lines = $this->reorderSuggestions($companyId, $locationId);
         if ($choices) {
             $names = Supplier::forCompany($companyId)->pluck('name', 'id');
             $lines = collect($lines)->map(function ($row) use ($choices, $names) {
@@ -327,8 +335,9 @@ class PurchaseOrderService
         $taxTotal = 0.0;
         foreach ($data['items'] as $item) {
             $qty = (float) $item['qty'];
-            $rate = (float) $item['rate'];
-            $gstRate = (float) ($item['gst_rate'] ?? 0);
+            // A purchase order carries only the product and quantity; prices come when it is received as a purchase.
+            $rate = 0.0;
+            $gstRate = 0.0;
             $taxable = round($qty * $rate, 2);
             $tax = round($taxable * $gstRate / 100, 2);
             $subtotal += $taxable;
@@ -395,7 +404,7 @@ class PurchaseOrderService
             if ($po->status !== 'sent') {
                 throw ValidationException::withMessages(['status' => 'Mark this PO as sent first. A purchase can be made only from a PO sent to the supplier.']);
             }
-            $po->load('items');
+            $po->load('items.product:id,cost_price,gst_rate');
             $purchase = $this->createPurchase->handle($po->company_id, [
                 'supplier_id'   => $po->supplier_id,
                 'purchase_date' => now()->toDateString(),
@@ -403,8 +412,9 @@ class PurchaseOrderService
                 'items' => $po->items->map(fn ($i) => [
                     'product_id' => $i->product_id,
                     'qty'        => (float) $i->qty,
-                    'rate'       => (float) $i->rate,
-                    'gst_rate'   => (float) $i->gst_rate,
+                    // The order has no prices: start the bill from the product's cost price and GST.
+                    'rate'       => (float) $i->rate > 0 ? (float) $i->rate : (float) ($i->product?->cost_price ?? 0),
+                    'gst_rate'   => (float) $i->rate > 0 ? (float) $i->gst_rate : (float) ($i->product?->gst_rate ?? 0),
                 ])->all(),
                 'notes' => "From PO {$po->po_no}",
             ], $userId);

@@ -10,7 +10,8 @@ export const typeLabel = (t) => (t === 'godown' ? 'Godown' : 'Branch');
 const suggestCode = (name, type, existing) => {
   const base = (name.replace(/[^A-Za-z0-9 ]/g, '').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 3) || (type === 'godown' ? 'GDN' : 'BR')).toUpperCase();
   let n = 1;
-  while (existing.includes(`${base}${n}`)) n += 1;
+  const taken = existing.map((x) => String(x).toUpperCase());
+  while (taken.includes(`${base}${n}`)) n += 1;
   return `${base}${n}`;
 };
 

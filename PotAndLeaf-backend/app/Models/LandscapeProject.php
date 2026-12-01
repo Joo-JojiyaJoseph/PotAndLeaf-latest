@@ -52,6 +52,11 @@ class LandscapeProject extends Model
         return $query->where('company_id', $companyId);
     }
 
+    public function company()
+    {
+        return $this->belongsTo(Company::class);
+    }
+
     public function location()
     {
         return $this->belongsTo(Location::class);

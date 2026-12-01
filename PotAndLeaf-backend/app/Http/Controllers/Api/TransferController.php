@@ -72,9 +72,10 @@ class TransferController extends Controller
 
         $locations = Location::forCompany($company->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('name')
             ->get(['id', 'name', 'type', 'is_default']);
-        $toId = $request->query('to_location_id');
+        $own = $user->is_super_admin ? null : $user->locationIdFor($company->id);
+        $toId = $own ?: $request->query('to_location_id');
         if (! filled($toId) || ! $locations->contains('id', $toId)) {
-            $toId = $user->locationIdFor($company->id) ?: $locations->firstWhere('is_default', true)?->id ?: $locations->first()?->id;
+            $toId = $own ?: $locations->firstWhere('is_default', true)?->id ?: $locations->first()?->id;
         }
         $to = $locations->firstWhere('id', $toId);
 
@@ -82,6 +83,7 @@ class TransferController extends Controller
             'for_company'    => ['id' => $company->id, 'name' => $company->name],
             'locations'      => $locations->map(fn ($l) => ['id' => $l->id, 'name' => $l->name, 'type' => $l->type, 'is_default' => (bool) $l->is_default]),
             'to_location_id' => $toId,
+            'my_location_id' => $own,
             'to_location'    => $to ? ['id' => $to->id, 'name' => $to->name, 'type' => $to->type] : null,
             'stock'          => $this->transfers->availableStock($company->id, $toId, $request->query('search')),
         ]);
@@ -107,9 +109,10 @@ class TransferController extends Controller
             'lines.*.qty.gt'                => 'Each quantity must be more than 0.',
         ]);
 
-        // A godown user can only ask for stock to be sent to their own godown.
-        if ($user->isGodownUser($company->id) && (string) $data['to_location_id'] !== (string) $user->locationIdFor($company->id)) {
-            abort(422, 'You can only request stock for your own godown.');
+        // Branch / godown staff can only ask for stock to be sent to their own location.
+        $own = $user->is_super_admin ? null : $user->locationIdFor($company->id);
+        if ($own && (string) $data['to_location_id'] !== (string) $own) {
+            abort(422, 'You can only request stock for your own branch or godown.');
         }
 
         $made = $this->transfers->requestStock($company->id, $data['to_location_id'], $data, $user->id, (bool) $user->is_super_admin);

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import LocationFilter from '../../components/LocationFilter';
 import { ArrowLeftIcon, ArrowDownTrayIcon, ClipboardDocumentListIcon } from '@heroicons/react/24/outline';
 import api, { withCompany } from '../../lib/api';
 import { downloadWithParams } from '../../lib/pdfDownload';
@@ -37,7 +38,9 @@ export default function PurchaseOrderReorderPage() {
   const targetCompanyId = isSuperAdmin ? formCompanyId : companyId;
   const companyCfg = targetCompanyId ? withCompany(targetCompanyId) : {};
   const companyReady = !isSuperAdmin || Boolean(formCompanyId);
-  const companyParams = targetCompanyId ? { company_id: targetCompanyId } : {};
+  const [reorderLoc, setReorderLoc] = useState('');
+  const companyBase = targetCompanyId ? { company_id: targetCompanyId } : {};
+  const companyParams = reorderLoc ? { ...companyBase, location_id: reorderLoc } : companyBase;
 
   useEffect(() => {
     if (!isSuperAdmin) return;
@@ -45,7 +48,7 @@ export default function PurchaseOrderReorderPage() {
   }, [isSuperAdmin, presetCompanyId]);
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['po-reorder-report', targetCompanyId],
+    queryKey: ['po-reorder-report', targetCompanyId, reorderLoc],
     queryFn: () => api.get('/purchase-orders/reorder-report', { ...companyCfg, params: companyParams }).then((r) => r.data.data),
     enabled: Boolean(activeCompany) && companyReady && Boolean(targetCompanyId),
   });
@@ -133,17 +136,11 @@ export default function PurchaseOrderReorderPage() {
       bySupplier[sid].items.push({
         product_id: row.product_id,
         qty: orderQty,
-        rate: rateForSupplier(row, sid),
-        gst_rate: Number(row.gst_rate) || 0,
       });
     }
     return Object.values(bySupplier);
   }, [allLines, qtyByProduct, included, supplierByProduct, companySuppliers]);
 
-  const selectedTotal = selectedOrders.reduce(
-    (sum, o) => sum + o.items.reduce((s, i) => s + i.qty * i.rate * (1 + (Number(i.gst_rate) || 0) / 100), 0),
-    0,
-  );
 
   async function generate() {
     setErrors({});
@@ -246,6 +243,7 @@ export default function PurchaseOrderReorderPage() {
           <Button variant="outline" size="sm" onClick={() => navigate('/purchase-orders')}>
             <ArrowLeftIcon className="size-4" /> PO list
           </Button>
+          <LocationFilter value={reorderLoc} onChange={(v) => { setReorderLoc(v); setQtyByProduct({}); setIncluded({}); setSupplierByProduct({}); }} companyParams={companyBase} />
           {isSuperAdmin && (
             <Select value={formCompanyId} onChange={(e) => { setFormCompanyId(e.target.value); setQtyByProduct({}); setIncluded({}); setSupplierByProduct({}); }} className={selectCls}>
               <option value="">Select company…</option>
@@ -290,7 +288,6 @@ export default function PurchaseOrderReorderPage() {
             <Card className="p-4"><p className="microlabel text-faint">Products low</p><p className="tnum text-xl font-semibold">{summary?.product_count ?? 0}</p></Card>
             <Card className="p-4"><p className="microlabel text-faint">Suppliers</p><p className="tnum text-xl font-semibold">{displayGroups.suppliers.length}</p></Card>
             <Card className="p-4"><p className="microlabel text-faint">No supplier</p><p className="tnum text-xl font-semibold">{displayGroups.unassigned.length}</p></Card>
-            <Card className="p-4"><p className="microlabel text-faint">Suggested value</p><p className="tnum text-xl font-semibold">{formatCurrency(summary?.estimated_value ?? 0)}</p></Card>
           </div>
 
           <Card className="p-5">
@@ -306,7 +303,7 @@ export default function PurchaseOrderReorderPage() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
                 <div>
                   <h2 className="font-semibold">{group.supplier_name}</h2>
-                  <p className="text-xs text-muted">{group.item_count} product(s) · est. {formatCurrency(group.estimated_value)}</p>
+                  <p className="text-xs text-muted">{group.item_count} product(s)</p>
                 </div>
                 <span className="rounded-full bg-leaf/10 px-2.5 py-1 text-xs font-medium text-leaf">1 draft PO</span>
               </div>
@@ -323,8 +320,6 @@ export default function PurchaseOrderReorderPage() {
                       <th className="microlabel px-4 py-2 text-right font-semibold">Order qty</th>
                       <th className="microlabel px-4 py-2 font-semibold">Unit</th>
                       <th className="microlabel px-4 py-2 font-semibold">Supplier</th>
-                      <th className="microlabel px-4 py-2 text-right font-semibold">Last price</th>
-                      <th className="microlabel px-4 py-2 text-right font-semibold">Rate</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -358,8 +353,6 @@ export default function PurchaseOrderReorderPage() {
                               <p className="mt-0.5 text-[11px] text-muted">From the last purchase of this product</p>
                             )}
                           </td>
-                          <td className="tnum px-4 py-2 text-right text-muted">{row.last_purchase_price != null ? formatCurrency(row.last_purchase_price) : '—'}</td>
-                          <td className="tnum px-4 py-2 text-right text-muted">{formatCurrency(rateForSupplier(row, sid))}</td>
                         </tr>
                       );
                     })}
@@ -415,7 +408,7 @@ export default function PurchaseOrderReorderPage() {
           {can('po.create') && (
             <div className="flex flex-wrap items-center justify-end gap-3">
               <p className="text-sm text-muted">
-                {selectedOrders.length} PO(s) · est. {formatCurrency(selectedTotal)}
+                {selectedOrders.length} PO(s)
               </p>
               <Button onClick={generate} disabled={saving || selectedOrders.length === 0}>
                 {saving ? <Spinner className="border-white/40 border-t-white" /> : `Generate ${selectedOrders.length || ''} PO(s)`.trim()}
