@@ -88,6 +88,38 @@ class ReturnRefundService
         });
     }
 
+    /**
+     * A paid (or part paid) bill was cancelled and the money is handed back: record it as a real refund
+     * (it shows in the Cash Book / Bank Book and the customer statement). The original receipts stay as history.
+     */
+    public function refundCancelledSale(\App\Models\Sale $sale, float $amount, string $mode, ?int $userId = null): CustomerRefund
+    {
+        $mode = in_array($mode, self::MODES, true) ? $mode : 'bank';
+        $refund = CustomerRefund::create([
+            'company_id'   => $sale->company_id,
+            'customer_id'  => $sale->customer_id,
+            'sale_id'      => $sale->id,
+            'refund_no'    => DocumentNumber::next(CustomerRefund::query()->where('company_id', $sale->company_id), 'refund_no', 'RFC-', 6),
+            'refund_date'  => now()->toDateString(),
+            'amount'       => round($amount, 2),
+            'mode'         => $mode,
+            'notes'        => 'Money given back — bill '.$sale->sale_no.' cancelled',
+            'from_advance' => false,
+            'created_by'   => $userId,
+        ]);
+        $isCash = $mode === 'cash';
+        app(AccountingEngine::class)->postFromSource(
+            $sale->company_id, 'customer_refund', $refund->id,
+            $isCash ? 'cash_payment' : 'bank_payment', now()->toDateString(), round($amount, 2),
+            'sales', $isCash ? 'cash' : 'bank',
+            "Refund {$refund->refund_no} — bill {$sale->sale_no} cancelled",
+        );
+        $this->activity->log($sale->company_id, $userId, 'refund', 'sales', 'sale', $sale->id,
+            "Refunded ₹{$amount} ({$mode}) for cancelled bill {$sale->sale_no}", ['refund_no' => $refund->refund_no]);
+
+        return $refund;
+    }
+
     private function makeCustomerRefund(SalesReturn $return, ?string $customerId, float $amount, string $mode, string $date, ?string $reference, ?string $notes, bool $fromAdvance, ?int $userId): CustomerRefund
     {
         $refund = CustomerRefund::create([

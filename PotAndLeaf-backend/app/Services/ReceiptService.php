@@ -328,7 +328,43 @@ class ReceiptService
     }
 
     /** Remove auto receipts from a cancelled sale without reversing outstanding (none was adjusted). */
-    public function voidForSale(Sale $sale): void
+    /** Money actually received (cash / bank) on a sale: its receipts, or the amount paid at the counter for a walk-in. */
+    public function moneyHeldForSale(Sale $sale): float
+    {
+        if (! $sale->customer_id) {
+            return $sale->payment_mode === 'credit' ? 0.0 : round((float) $sale->amount_paid, 2);
+        }
+
+        return round((float) CustomerReceipt::query()->where('sale_id', $sale->id)
+            ->where(fn ($q) => $q->whereNull('is_advance')->orWhere('is_advance', false))
+            ->where(fn ($q) => $q->whereNull('applied_from_advance')->orWhere('applied_from_advance', false))
+            ->whereNull('advance_order_id')->where('mode', '!=', 'discount')->sum('amount'), 2);
+    }
+
+    /** Money received on a sale by mode, e.g. ['cash' => 100.0]; used to record what is handed back on cancel. */
+    public function moneyByModeForSale(Sale $sale): array
+    {
+        if (! $sale->customer_id) {
+            $held = $this->moneyHeldForSale($sale);
+
+            return $held > 0 ? [(string) ($sale->payment_mode ?: 'cash') => $held] : [];
+        }
+        $out = [];
+        foreach (CustomerReceipt::query()->where('sale_id', $sale->id)
+            ->where(fn ($q) => $q->whereNull('is_advance')->orWhere('is_advance', false))
+            ->where(fn ($q) => $q->whereNull('applied_from_advance')->orWhere('applied_from_advance', false))
+            ->whereNull('advance_order_id')->where('mode', '!=', 'discount')->get() as $r) {
+            $out[(string) $r->mode] = round(($out[(string) $r->mode] ?? 0) + (float) $r->amount, 2);
+        }
+
+        return $out;
+    }
+
+    /**
+     * $paidAction: 'advance' keeps the money received as the customer's advance (the receipts stay in the cash /
+     * bank book and become advance receipts); 'refund' removes them, as the money is handed back.
+     */
+    public function voidForSale(Sale $sale, string $paidAction = 'refund'): void
     {
         // Booking advances used on this sale go back to the customer's
         // advance balance instead of being deleted with the sale.
@@ -347,6 +383,36 @@ class ReceiptService
 
         $receipts = CustomerReceipt::query()->where('sale_id', $sale->id)->get();
         foreach ($receipts as $receipt) {
+            // Advance that had been applied to this bill goes back to the customer's advance.
+            if ($receipt->applied_from_advance && $sale->customer_id) {
+                $customer = Customer::forCompany($sale->company_id)->lockForUpdate()->find($sale->customer_id);
+                if ($customer) {
+                    $customer->advance_balance = round((float) $customer->advance_balance + (float) $receipt->amount, 2);
+                    $customer->save();
+                }
+            }
+            $isCashReceipt = ! $receipt->applied_from_advance && $receipt->mode !== 'discount' && ! $receipt->is_advance;
+            if ($paidAction === 'advance' && $sale->customer_id && $isCashReceipt) {
+                $customer = Customer::forCompany($sale->company_id)->lockForUpdate()->find($sale->customer_id);
+                $receipt->update([
+                    'sale_id'    => null,
+                    'is_advance' => true,
+                    'notes'      => trim(($receipt->notes ? $receipt->notes.' · ' : '').'Kept as advance — '.$sale->sale_no.' cancelled'),
+                ]);
+                if ($customer) {
+                    $customer->advance_balance = round((float) $customer->advance_balance + (float) $receipt->amount, 2);
+                    $customer->save();
+                }
+                // Re-post so the entry credits the customer's advance, not their receivable.
+                app(AccountingEngine::class)->cancelBySource('customer_receipt', $receipt->id);
+                app(AccountingEngine::class)->postReceipt($receipt->fresh());
+
+                continue;
+            }
+            // Refunded by hand: the receipt stays as history; the refund record cancels it out in the books.
+            if ($paidAction === 'refund' && $isCashReceipt) {
+                continue;
+            }
             app(AccountingEngine::class)->cancelBySource('customer_receipt', $receipt->id);
             $receipt->delete();
         }

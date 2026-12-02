@@ -80,7 +80,24 @@ class InventoryService
      * original received quantity after the product stock has already fallen.
      */
     /** @return list<array{batch_id: string, batch_no: ?string, qty: float, cost: float}> what was taken from each batch, at that batch's cost */
-    public function consumeBatchesFifo(string $productId, float $qty): array
+    /**
+     * Put the lots held at one branch / godown first (a lot with no branch recorded belongs to the main one),
+     * keeping oldest-first order inside each group. Lots elsewhere come after, so a sale still goes through
+     * when older data has no branch on its lots.
+     */
+    private function lotsAtLocationFirst($batches, ?string $locationId)
+    {
+        if (! $locationId || $batches->isEmpty()) {
+            return $batches;
+        }
+        $companyId = $batches->first()->company_id;
+        $isMain = app(LocationStockService::class)->isMain($companyId, $locationId);
+        $here = fn ($b) => $b->location_id ? (string) $b->location_id === (string) $locationId : $isMain;
+
+        return $batches->sortBy(fn ($b) => $here($b) ? 0 : 1)->values();
+    }
+
+    public function consumeBatchesFifo(string $productId, float $qty, ?string $locationId = null): array
     {
         $left = round($qty, 3);
         $taken = [];
@@ -95,6 +112,7 @@ class InventoryService
             ->orderBy('created_at')
             ->lockForUpdate()
             ->get();
+        $batches = $this->lotsAtLocationFirst($batches, $locationId);
 
         foreach ($batches as $batch) {
             if ($left <= 0.0001) {
@@ -143,15 +161,19 @@ class InventoryService
      * and barcode straight away (issue 40). A decrease comes off the oldest
      * batches first.
      */
-    public function adjustOpeningBatch(Product $product, float $delta): void
+    public function adjustOpeningBatch(Product $product, float $delta, ?string $locationId = null): void
     {
         $delta = round($delta, 3);
         if (abs($delta) < 0.0005) {
             return;
         }
+        // The opening stock of a branch is its own lot; the main branch's lot has no branch recorded.
+        $isMainPlace = ! $locationId || app(LocationStockService::class)->isMain($product->company_id, $locationId);
         $batch = ProductBatch::query()
             ->where('product_id', $product->id)
             ->where('batch_no', 'OPEN-'.$product->sku)
+            ->when($isMainPlace, fn ($q) => $q->where(fn ($w) => $w->whereNull('location_id')->orWhere('location_id', $locationId)),
+                fn ($q) => $q->where('location_id', $locationId))
             ->lockForUpdate()
             ->first();
 
@@ -191,6 +213,7 @@ class InventoryService
         ProductBatch::create([
             'company_id'    => $product->company_id,
             'product_id'    => $product->id,
+            'location_id'   => $isMainPlace ? null : $locationId,
             'batch_no'      => 'OPEN-'.$product->sku,
             'barcode'       => 'PLO'.$product->company_id.'-'.strtoupper(substr(str_replace('-', '', (string) \Illuminate\Support\Str::uuid()), 0, 12)),
             'qty'           => $delta,
@@ -207,7 +230,7 @@ class InventoryService
      * drawn down first — the reverse of consumeBatchesFifo — never above the
      * batch's original quantity; anything left goes on the newest batch.
      */
-    public function restoreBatchesFifo(string $productId, float $qty): void
+    public function restoreBatchesFifo(string $productId, float $qty, ?string $locationId = null): void
     {
         $left = round($qty, 3);
         if ($left <= 0) {
@@ -223,6 +246,7 @@ class InventoryService
         if ($batches->isEmpty()) {
             return;
         }
+        $batches = $this->lotsAtLocationFirst($batches, $locationId);
 
         foreach ($batches as $batch) {
             if ($left <= 0.0001) {
@@ -240,7 +264,10 @@ class InventoryService
         }
 
         if ($left > 0.0001) {
-            $newest = $batches->last();
+            // The rest goes on the newest lot of the branch it came back to (else the newest overall).
+            $newest = $locationId
+                ? ($batches->filter(fn ($b) => $b->location_id ? (string) $b->location_id === (string) $locationId : app(LocationStockService::class)->isMain($b->company_id, $locationId))->last() ?? $batches->last())
+                : $batches->last();
             $newest->remaining_qty = round((float) $newest->remaining_qty + $left, 3);
             $newest->status = 'active';
             $newest->save();

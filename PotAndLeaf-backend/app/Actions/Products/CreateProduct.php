@@ -54,7 +54,7 @@ class CreateProduct
                     $userId,
                 );
                 $product->save();
-                $this->inventory->adjustOpeningBatch($product, $opening);
+                $this->inventory->adjustOpeningBatch($product, $opening, filled($openingLocationId) ? (string) $openingLocationId : null);
                 // Opening stock in a branch / godown other than the main one: put it on that location's row
                 // (the main location simply holds whatever the others do not).
                 if (filled($openingLocationId)) {

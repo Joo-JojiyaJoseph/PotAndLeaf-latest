@@ -93,6 +93,10 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
         Route::get('permissions', [AuthController::class, 'permissions']);
 
         // Request access (any signed-in user) and answering requests (admins).
+        Route::get('notifications', [\App\Http\Controllers\Api\NotificationController::class, 'index']);
+        Route::post('notifications/read', [\App\Http\Controllers\Api\NotificationController::class, 'markRead']);
+        Route::post('notifications/unread', [\App\Http\Controllers\Api\NotificationController::class, 'markUnread']);
+        Route::delete('notifications', [\App\Http\Controllers\Api\NotificationController::class, 'destroy']);
         Route::get('access-requests/form-data', [\App\Http\Controllers\Api\AccessRequestController::class, 'formData']);
         Route::get('access-requests/notices', [\App\Http\Controllers\Api\AccessRequestController::class, 'notices']);
         Route::get('access-requests', [\App\Http\Controllers\Api\AccessRequestController::class, 'index']);

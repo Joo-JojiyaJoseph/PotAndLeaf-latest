@@ -122,7 +122,7 @@ it('reverses commission transactions on sale cancel', function () {
     ], $this->user->id);
     app(ConfirmSale::class)->handle($sale, $this->user->id);
 
-    app(CancelSale::class)->handle($sale->fresh(), $this->user->id);
+    app(CancelSale::class)->handle($sale->fresh(), $this->user->id, 'refund');
 
     expect(CommissionTransaction::where('source_id', $sale->id)->where('status', 'reversed')->count())->toBeGreaterThan(0);
     expect(CommissionTransaction::where('commission_type', 'reversal')->where('source_id', $sale->id)->exists())->toBeTrue();
@@ -146,7 +146,7 @@ it('earns and reverses loyalty points with ledger', function () {
     expect((int) $customer->fresh()->loyalty_points)->toBe(5);
     expect(LoyaltyLedgerEntry::where('type', 'earn')->count())->toBe(1);
 
-    app(CancelSale::class)->handle($sale->fresh(), $this->user->id);
+    app(CancelSale::class)->handle($sale->fresh(), $this->user->id, 'refund');
     expect((int) $customer->fresh()->loyalty_points)->toBe(0);
 });
 

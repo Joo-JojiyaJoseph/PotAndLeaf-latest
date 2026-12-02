@@ -84,7 +84,7 @@ it('blocks direct cancel of confirmed sales when approval is required', function
     ['sale' => $sale] = phaseASale($this);
     app(ConfirmSale::class)->handle($sale, $this->user->id);
 
-    $this->deleteJson("/api/sales/{$sale->id}", [], $this->apiHeaders())
+    $this->deleteJson("/api/sales/{$sale->id}?paid_action=refund", [], $this->apiHeaders())
         ->assertStatus(422)
         ->assertJsonValidationErrors(['status']);
 });
@@ -98,7 +98,7 @@ it('approves a cancellation request and reverses stock', function () {
         ->assertOk()
         ->assertJsonPath('data.cancel_reason', 'Wrong customer billed');
 
-    $this->postJson("/api/sales/{$sale->id}/cancel-approve", [], $this->apiHeaders())
+    $this->postJson("/api/sales/{$sale->id}/cancel-approve", ["paid_action" => "refund"], $this->apiHeaders())
         ->assertOk()
         ->assertJsonPath('data.status', 'cancelled');
 
@@ -124,7 +124,7 @@ it('allows direct cancel when approval setting is disabled', function () {
     ['sale' => $sale] = phaseASale($this);
     app(ConfirmSale::class)->handle($sale, $this->user->id);
 
-    $this->deleteJson("/api/sales/{$sale->id}", [], $this->apiHeaders())
+    $this->deleteJson("/api/sales/{$sale->id}?paid_action=refund", [], $this->apiHeaders())
         ->assertOk();
     expect($sale->fresh()->status)->toBe('cancelled');
 });

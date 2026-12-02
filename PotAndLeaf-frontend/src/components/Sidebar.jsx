@@ -39,6 +39,7 @@ import {
   EyeIcon,
   QuestionMarkCircleIcon,
   InboxArrowDownIcon,
+  BellIcon,
   KeyIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../context/AuthContext';
@@ -121,6 +122,7 @@ const GROUPS = [
   {
     label: 'Help',
     items: [
+      { key: 'notifications', label: 'Notifications', to: '/notifications', icon: BellIcon, everyone: true },
       { key: 'help', label: 'Help & User Guide', to: '/help', icon: QuestionMarkCircleIcon, everyone: true },
       { key: 'request-access', label: 'Request Access', to: '/request-access', icon: KeyIcon, everyone: true, notSuperAdmin: true },
       { key: 'reports', label: 'Reports', to: '/reports', icon: ChartBarIcon, permission: 'reports.view' },

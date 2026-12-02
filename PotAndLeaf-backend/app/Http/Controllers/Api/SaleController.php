@@ -71,9 +71,9 @@ class SaleController extends Controller
             ->where('remaining_qty', '>', 0)
             ->whereIn('product_id', $products->pluck('id'))
             ->orderBy('received_at')->orderBy('created_at')
-            ->get(['id', 'product_id', 'batch_no', 'barcode', 'remaining_qty', 'cost_price', 'received_at'])
+            ->get(['id', 'product_id', 'location_id', 'batch_no', 'barcode', 'remaining_qty', 'cost_price', 'received_at'])
             ->map(fn ($b) => array_filter([
-                'id' => $b->id, 'product_id' => $b->product_id, 'batch_no' => $b->batch_no, 'barcode' => $b->barcode,
+                'id' => $b->id, 'product_id' => $b->product_id, 'location_id' => $b->location_id, 'batch_no' => $b->batch_no, 'barcode' => $b->barcode,
                 'remaining_qty' => (float) $b->remaining_qty,
                 'received_at' => optional($b->received_at)->toDateString(),
                 'cost_price' => $seeCost ? round((float) $b->cost_price, 2) : null,
@@ -86,14 +86,17 @@ class SaleController extends Controller
 
         // With several branches / godowns each product is sold from the branch's own stock.
         $locationStock = [];
-        if ($locations->count() > 1) {
-            foreach (app(\App\Services\LocationStockService::class)->balances($company->id)->groupBy('location_id') as $locationId => $rows) {
+        // A person tied to one branch sees a single location, but the company still has several.
+        $isMulti = Location::forCompany($company->id)->where('is_active', true)->count() > 1;
+        if ($isMulti) {
+            foreach (app(\App\Services\LocationStockService::class)->balances($company->id, \App\Support\BranchScope::id())->groupBy('location_id') as $locationId => $rows) {
                 $locationStock[$locationId] = $rows->pluck('qty', 'product_id')->map(fn ($q) => (float) $q)->all();
             }
         }
 
         return $this->ok([
             'location_stock' => (object) $locationStock,
+            'is_multi_location' => $isMulti,
             // Staff of this company who can be named as the salesman on a bill.
             'salesmen'       => \App\Models\User::query()->companyMembers($company->id, 'active')->orderBy('name')->get()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
             'my_user_id'     => $request->user()->id,
@@ -170,7 +173,7 @@ class SaleController extends Controller
     {
         $this->allow($request, 'sales.delete');
         $this->assertRecordCompany($request, $sale, writable: true);
-        $this->sales->cancel($sale, $request->user()->id);
+        $this->sales->cancel($sale, $request->user()->id, $request->input('paid_action'), $request->input('refund_mode'));
 
         return $this->message('Sale cancelled.');
     }
@@ -191,7 +194,7 @@ class SaleController extends Controller
         $this->assertRecordCompany($request, $sale, writable: true);
 
         return $this->ok(
-            new SaleResource($this->sales->approveCancellation($sale, $request->user()->id)),
+            new SaleResource($this->sales->approveCancellation($sale, $request->user()->id, $request->input('paid_action'), $request->input('refund_mode'))),
             'Cancellation approved — sale reversed.',
         );
     }

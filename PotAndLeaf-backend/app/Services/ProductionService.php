@@ -621,7 +621,7 @@ class ProductionService
             $product->save();
             // Components leave their batches oldest first, so batch
             // quantities keep matching stock.
-            $this->inventory->consumeBatchesFifo($product->id, $needed);
+            $this->inventory->consumeBatchesFifo($product->id, $needed, $order->location_id);
             $lineCost = round($needed * $unitCost, 2);
             $inputCost += $lineCost;
             $order->items()->create([

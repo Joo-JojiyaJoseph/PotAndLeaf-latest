@@ -43,7 +43,7 @@ class SaleService
         return $this->confirmSale->handle($sale, $userId);
     }
 
-    public function cancel(Sale $sale, ?int $userId = null): Sale
+    public function cancel(Sale $sale, ?int $userId = null, ?string $paidAction = null, ?string $refundMode = null): Sale
     {
         if ($sale->hasCancelRequest()) {
             throw ValidationException::withMessages(['status' => 'Use approve cancellation to complete this request.']);
@@ -55,7 +55,7 @@ class SaleService
             ]);
         }
 
-        return $this->cancelSale->handle($sale, $userId);
+        return $this->cancelSale->handle($sale, $userId, $paidAction, $refundMode);
     }
 
     public function requestCancellation(Sale $sale, string $reason, ?int $userId = null): Sale
@@ -91,7 +91,7 @@ class SaleService
         return $sale->refresh()->load(['cancelRequestedBy:id,name']);
     }
 
-    public function approveCancellation(Sale $sale, ?int $userId = null): Sale
+    public function approveCancellation(Sale $sale, ?int $userId = null, ?string $paidAction = null, ?string $refundMode = null): Sale
     {
         if (! $sale->hasCancelRequest()) {
             throw ValidationException::withMessages(['status' => 'No pending cancellation request for this sale.']);
@@ -100,7 +100,7 @@ class SaleService
         $reason = $sale->cancel_reason;
         $requesterId = $sale->cancel_requested_by;
 
-        $cancelled = $this->cancelSale->handle($sale, $userId);
+        $cancelled = $this->cancelSale->handle($sale, $userId, $paidAction, $refundMode);
 
         $this->activity->log(
             $sale->company_id, $userId, 'cancel_approve', 'sales', 'sale', $sale->id,

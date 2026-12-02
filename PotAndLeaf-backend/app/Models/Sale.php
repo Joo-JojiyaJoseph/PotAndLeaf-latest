@@ -19,7 +19,7 @@ class Sale extends Model
             'grand_total', 'amount_paid', 'loyalty_points_redeemed', 'loyalty_discount',
             'status', 'notes', 'confirmed_at',
             'cancel_requested_at', 'cancel_requested_by', 'cancel_reason', 'bill_discount', 'final_discount',
-            'cancel_reviewed_at', 'cancel_reviewed_by', 'cancel_rejection_reason',
+            'cancel_reviewed_at', 'cancel_reviewed_by', 'cancel_rejection_reason', 'cancel_paid_action', 'cancel_paid_amount',
             'created_by', 'entered_by',
     ];
 

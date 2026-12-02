@@ -121,15 +121,19 @@ export default function CustomerDetail() {
                 </thead>
                 <tbody>
                   {rows.map((sale) => (
-                    <tr key={sale.id} className="border-b border-line/60 last:border-0 hover:bg-paper/60">
+                    <tr key={sale.id} className={'border-b border-line/60 last:border-0 hover:bg-paper/60' + (sale.status === 'cancelled' ? ' opacity-70' : '')}>
                       <td className="tnum px-4 py-2.5 text-xs text-muted">{sale.sale_date || '—'}</td>
                       <td className="px-4 py-2.5">
-                        <button onClick={() => navigate(`/sales/${sale.id}`)} className="font-medium text-ink hover:text-leaf">{sale.sale_no}</button>
+                        <button onClick={() => navigate(`/sales/${sale.id}`)} className={'font-medium text-ink hover:text-leaf' + (sale.status === 'cancelled' ? ' line-through' : '')}>{sale.sale_no}</button>
+                        {sale.status === 'cancelled' && <Badge tone="blocked" className="ml-2">Cancelled</Badge>}
+                        {sale.status === 'draft' && <Badge tone="pending" className="ml-2">Draft</Badge>}
                       </td>
                       <td className="px-4 py-2.5"><Badge tone={typeTone[sale.bill_type] ?? 'default'}>{sale.bill_type || '—'}</Badge></td>
                       <td className="tnum px-4 py-2.5 text-right text-muted">{sale.items_count ?? '—'}</td>
-                      <td className="tnum px-4 py-2.5 text-right">{formatCurrency(sale.grand_total)}</td>
-                      <td className="px-4 py-2.5"><Badge tone={payTone[sale.payment_status] ?? 'default'}>{sale.payment_status}</Badge></td>
+                      <td className={'tnum px-4 py-2.5 text-right' + (sale.status === 'cancelled' ? ' line-through' : '')}>{formatCurrency(sale.grand_total)}</td>
+                      <td className="px-4 py-2.5">{sale.status === 'cancelled'
+                        ? <span className="text-xs text-muted">Cancelled — not counted</span>
+                        : <Badge tone={payTone[sale.payment_status] ?? 'default'}>{sale.payment_status}</Badge>}</td>
                     </tr>
                   ))}
                 </tbody>

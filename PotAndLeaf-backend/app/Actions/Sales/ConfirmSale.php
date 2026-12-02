@@ -108,7 +108,7 @@ class ConfirmSale
                         }
                         $unitCost = (float) $batch->cost_price > 0 ? (float) $batch->cost_price : $fallbackCost;
                     } else {
-                        $taken = $this->inventory->consumeBatchesFifo($product->id, (float) $item->qty);
+                        $taken = $this->inventory->consumeBatchesFifo($product->id, (float) $item->qty, $sale->location_id);
                         $unitCost = $this->inventory->costOfTaken($taken, (float) $item->qty, $fallbackCost);
                     }
                     $this->inventory->post(

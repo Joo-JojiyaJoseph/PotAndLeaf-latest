@@ -209,7 +209,7 @@ class AccessRequestController extends Controller
      *
      * @return array<int, array<string, mixed>>
      */
-    private function stockCountNotices(Request $request): array
+    public function stockCountNotices(Request $request): array
     {
         $user = $request->user();
         $companyId = $this->company($request)->id;

@@ -19,7 +19,7 @@ class EnsureCompanyAdminRole
         return DB::transaction(function () use ($company, $assignTo) {
             $role = Role::firstOrCreate(
                 ['slug' => 'administrator'],
-                ['name' => 'Administrator', 'description' => 'Full access to every module.', 'is_system' => true],
+                ['name' => 'Company Admin', 'description' => 'Full access to this company and all its branches.', 'is_system' => true],
             );
 
             $wildcard = Permission::where('name', '*')->first();

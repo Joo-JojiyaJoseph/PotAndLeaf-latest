@@ -171,7 +171,7 @@ it('puts returned rental plants and cancelled unscanned sales back on their batc
     ], $this->user->id);
     app(ConfirmSale::class)->handle($sale, $this->user->id);
     expect((float) $batch->fresh()->remaining_qty)->toBe(6.0);
-    app(CancelSale::class)->handle($sale->fresh(), $this->user->id);
+    app(CancelSale::class)->handle($sale->fresh(), $this->user->id, 'refund');
     expect((float) $batch->fresh()->remaining_qty)->toBe(10.0)
         ->and((float) $product->fresh()->current_stock)->toBe(10.0);
 });

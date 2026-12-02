@@ -141,8 +141,9 @@ it('puts walk-in UPI sales in the bank book and walk-in cash sales in the cash b
     expect($bank->pluck('source_id')->all())->toBe([$upi->id])->and($bank->first()['debit'])->toBe(1000.0)
         ->and($cashBook->pluck('source_id')->all())->toBe([$cash->id])->and($cashBook->first()['debit'])->toBe(600.0);
 
-    // Cancelling the sale takes it back out of the book.
-    app(CancelSale::class)->handle($upi->fresh(), $this->user->id);
-    expect(collect($engine->book($this->company->id, 'bank', $today, $today)['rows']))->toHaveCount(0)
-        ->and(AccountingTransaction::where('source_id', $upi->id)->where('status', 'posted')->count())->toBe(0);
+    // Cancelling the paid sale: the money taken stays in the book, and the refund handed back is entered too, so it nets to nothing.
+    app(CancelSale::class)->handle($upi->fresh(), $this->user->id, 'refund', 'upi');
+    $rows = collect($engine->book($this->company->id, 'bank', $today, $today)['rows']);
+    expect($rows)->toHaveCount(2)
+        ->and(round($rows->sum('debit') - $rows->sum('credit'), 2))->toBe(0.0);
 });

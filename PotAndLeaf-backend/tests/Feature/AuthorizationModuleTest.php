@@ -337,8 +337,8 @@ describe('Authorization — role catalog', function () {
     it('project roles are seeded with expected slugs', function () {
         $slugs = Role::query()->orderBy('name')->pluck('slug', 'name');
 
-        expect($slugs->keys()->all())->toContain('Administrator', 'Manager', 'Cashier', 'Godown Staff', 'Supervisor', 'Salesman')
-            ->and($slugs['Administrator'])->toBe('administrator')
+        expect($slugs->keys()->all())->toContain('Company Admin', 'Manager', 'Cashier', 'Godown Staff', 'Supervisor', 'Salesman')
+            ->and($slugs['Company Admin'])->toBe('administrator')
             ->and($slugs['Manager'])->toBe('manager')
             ->and($slugs['Cashier'])->toBe('cashier')
             ->and($slugs['Godown Staff'])->toBe('godown-staff')

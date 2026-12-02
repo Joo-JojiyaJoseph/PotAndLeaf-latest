@@ -127,7 +127,14 @@ class ProductController extends Controller
             ->when($status === 'in_stock', fn ($q) => $q->where('remaining_qty', '>', 0))
             ->when($status === 'depleted', fn ($q) => $q->where('remaining_qty', '<=', 0))
             ->when(filled($request->query('product_id')), fn ($q) => $q->where('product_id', $request->query('product_id')))
-            ->when(filled($request->query('location_id')), fn ($q) => $q->where('location_id', $request->query('location_id')))
+            ->when(filled($request->query('location_id')), function ($q) use ($request, $companyId) {
+                // A lot with no branch recorded belongs to the main branch.
+                $loc = (string) $request->query('location_id');
+                $locModel = \App\Models\Location::find($loc);
+                $isMain = $locModel && app(\App\Services\LocationStockService::class)->isMain($locModel->company_id, $loc);
+
+                return $q->where(fn ($w) => $isMain ? $w->where('location_id', $loc)->orWhereNull('location_id') : $w->where('location_id', $loc));
+            })
             ->when(filled($request->query('batch_no')), fn ($q) => $q->where('batch_no', 'like', '%'.$request->query('batch_no').'%'))
             ->when(filled($request->query('barcode')), fn ($q) => $q->where('barcode', 'like', '%'.$request->query('barcode').'%'))
             ->with(['product:id,sku,name,company_id,pack_size,pack_unit', 'company:id,name', 'purchase:id,purchase_no', 'bulkSplit:id,split_no,source_product_name'])

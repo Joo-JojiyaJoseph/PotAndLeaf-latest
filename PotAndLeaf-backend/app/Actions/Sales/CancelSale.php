@@ -13,6 +13,7 @@ use App\Services\LoyaltyService;
 use App\Services\PoolStockService;
 use App\Services\ReceiptService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CancelSale
 {
@@ -25,10 +26,25 @@ class CancelSale
         private readonly LocationStockService $locationStock,
     ) {}
 
-    public function handle(Sale $sale, ?int $userId = null): Sale
+    /**
+     * @param  string|null  $paidAction  'refund' (money handed back by hand) or 'advance' (kept as the customer's
+     *                                   advance). Needed when the sale had received money.
+     */
+    public function handle(Sale $sale, ?int $userId = null, ?string $paidAction = null, ?string $refundMode = null): Sale
     {
-        return DB::transaction(function () use ($sale, $userId) {
+        return DB::transaction(function () use ($sale, $userId, $paidAction, $refundMode) {
+            $paidBack = 0.0;
             if ($sale->isConfirmed()) {
+                $paidBack = $this->receipts->moneyHeldForSale($sale);
+                if ($paidBack > 0.004) {
+                    if (! in_array($paidAction, ['refund', 'advance'], true)) {
+                        throw ValidationException::withMessages(['paid_action' => sprintf('₹%.2f was already paid on this bill. Choose to give it back, or keep it as the customer\'s advance.', $paidBack)]);
+                    }
+                    if ($paidAction === 'advance' && ! $sale->customer_id) {
+                        throw ValidationException::withMessages(['paid_action' => 'A walk-in bill has no customer to hold an advance for. Choose refund.']);
+                    }
+                }
+
                 $sale->loadMissing('items');
 
                 foreach ($sale->items as $item) {
@@ -66,7 +82,7 @@ class CancelSale
                         }
                     } else {
                         // Sold without a scanned batch (taken oldest-first): refill those batches.
-                        $this->inventory->restoreBatchesFifo($product->id, (float) $item->qty);
+                        $this->inventory->restoreBatchesFifo($product->id, (float) $item->qty, $sale->location_id);
                     }
                 }
 
@@ -82,8 +98,15 @@ class CancelSale
                     }
                 }
 
-                $this->receipts->voidForSale($sale);
-                app(\App\Services\AccountingEngine::class)->cancelBySource('sale_payment', $sale->id);
+                $this->receipts->voidForSale($sale, $paidBack > 0.004 ? $paidAction : 'refund');
+                if ($paidBack > 0.004 && $paidAction === 'refund') {
+                    // Money handed back: one refund record per way it was paid (cash / UPI / ...).
+                    foreach ($this->receipts->moneyByModeForSale($sale) as $mode => $amount) {
+                        app(\App\Services\ReturnRefundService::class)->refundCancelledSale($sale, (float) $amount, $refundMode ?: $mode, $userId);
+                    }
+                } else {
+                    app(\App\Services\AccountingEngine::class)->cancelBySource('sale_payment', $sale->id);
+                }
                 $this->commissionEngine->reverseOnSaleCancel($sale);
             }
 
@@ -101,6 +124,8 @@ class CancelSale
                 'cancel_reason'            => null,
                 'cancel_requested_by'      => null,
                 'cancel_rejection_reason'  => null,
+                'cancel_paid_action'       => $paidBack > 0.004 ? $paidAction : null,
+                'cancel_paid_amount'       => $paidBack > 0.004 ? $paidBack : 0,
             ]);
 
             return $sale->refresh();

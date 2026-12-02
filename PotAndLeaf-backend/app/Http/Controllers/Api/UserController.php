@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\Api\ApiResponse;
 use App\Support\Api\ResolvesFilterCompany;
+use App\Support\BranchScope;
 use App\Support\ProtectedRecords;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -83,9 +84,14 @@ class UserController extends Controller
         $company = $this->listCompany($request);
         $this->allow($request, 'users.view');
 
-        $roles = Role::query()->orderBy('name')->get(['id', 'name']);
+        $branch = BranchScope::id();
+        // A branch admin cannot hand out the company-wide Administrator role.
+        $roles = Role::query()
+            ->when($branch, fn ($q) => $q->where('slug', '!=', 'administrator'))
+            ->orderBy('name')->get(['id', 'name', 'slug']);
         $locations = Location::query()
             ->when($company?->id, fn ($q) => $q->where('company_id', $company->id))
+            ->when($branch, fn ($q) => $q->whereKey($branch))
             ->where('is_active', true)->orderByDesc('is_default')->orderBy('name')
             ->get(['id', 'company_id', 'name', 'type', 'is_default']);
 
@@ -102,6 +108,7 @@ class UserController extends Controller
         }
 
         $companyId = $this->resolveUserCompanyContext($request, $user);
+        $this->guardBranchTarget($request, $user, $companyId);
 
         return $this->ok($this->present($user, $companyId));
     }
@@ -129,8 +136,9 @@ class UserController extends Controller
     {
         $company = $this->company($request);
         $data = $request->validated();
+        $data = $this->applyBranchRules($request, $data, $company->id);
 
-        $user = DB::transaction(function () use ($company, $data) {
+        $user = DB::transaction(function () use ($company, $data, $request) {
             $user = User::create([
                 'name'      => $data['name'],
                 'email'     => $data['email'],
@@ -138,6 +146,9 @@ class UserController extends Controller
                 'phone'     => $data['phone'] ?? null,
                 'is_active' => $data['is_active'] ?? true,
             ]);
+            if ($request->user()->is_super_admin && ! empty($data['is_ho'])) {
+                $user->forceFill(['is_super_admin' => true])->save();
+            }
             $user->companies()->syncWithoutDetaching([$company->id => ['is_default' => true]]);
             $this->syncCompanyRole($user, $company->id, $data['role_id'] ?? null);
             $this->syncLocation($user, $company->id, $data['location_id'] ?? null);
@@ -151,7 +162,8 @@ class UserController extends Controller
     public function update(UpdateUserRequest $request, User $user): JsonResponse
     {
         $companyId = $this->resolveUserCompanyContext($request, $user);
-        $data = $request->validated();
+        $this->guardBranchTarget($request, $user, $companyId);
+        $data = $this->applyBranchRules($request, $request->validated(), $companyId);
         $targetCompanyId = $companyId;
 
         DB::transaction(function () use ($user, $companyId, $data, $request, &$targetCompanyId) {
@@ -163,6 +175,11 @@ class UserController extends Controller
             ]);
             if (! empty($data['password'])) {
                 $user->password = Hash::make($data['password']);
+            }
+            // Only HO can make someone HO (or take it away). The default HO admin and yourself stay as they are.
+            if ($request->user()->is_super_admin && array_key_exists('is_ho', $data)
+                && ! ProtectedRecords::isProtectedUser($user) && (string) $user->id !== (string) $request->user()->id) {
+                $user->is_super_admin = (bool) $data['is_ho'];
             }
             $user->save();
 
@@ -190,6 +207,7 @@ class UserController extends Controller
     public function destroy(Request $request, User $user): JsonResponse
     {
         $companyId = $this->resolveUserCompanyContext($request, $user);
+        $this->guardBranchTarget($request, $user, $companyId);
         $this->allow($request, 'users.delete');
 
         abort_if(ProtectedRecords::isProtectedUser($user) && $this->company($request)->code === ProtectedRecords::HO_COMPANY_CODE, 403, 'The default HO admin cannot be removed from this company.');
@@ -304,6 +322,44 @@ class UserController extends Controller
         abort(404, 'User is not in this company.');
     }
 
+    /**
+     * A branch admin (anyone tied to one branch) may only look after people of that same branch,
+     * and never the company-wide Administrator or an HO super admin.
+     */
+    private function guardBranchTarget(Request $request, User $user, int|string $companyId): void
+    {
+        $branch = BranchScope::id();
+        if (! $branch) {
+            return;
+        }
+        $theirs = Schema::hasColumn('company_user', 'location_id')
+            ? DB::table('company_user')->where('user_id', $user->id)->where('company_id', $companyId)->value('location_id')
+            : null;
+        abort_unless($theirs && (string) $theirs === (string) $branch, 403, 'You can only manage users of your own branch.');
+        abort_if((bool) $user->is_super_admin || $user->hasRole('administrator', $companyId), 403, 'You cannot manage a company or HO admin.');
+    }
+
+    /** Branch admins keep new people at their own branch; the Branch Admin role always needs a branch. */
+    private function applyBranchRules(Request $request, array $data, int|string $companyId): array
+    {
+        $branch = BranchScope::id();
+        $role = filled($data['role_id'] ?? null) ? Role::find($data['role_id']) : null;
+
+        if ($branch) {
+            abort_if($role?->slug === 'administrator', 403, 'A branch admin cannot give the Administrator role.');
+            $data['location_id'] = $branch;
+            unset($data['is_ho']);
+        }
+        if ($role?->slug === 'branch-admin' && blank($data['location_id'] ?? null)) {
+            throw ValidationException::withMessages(['location_id' => 'A Branch Admin must be tied to a branch. Choose where they work.']);
+        }
+        if (! $request->user()->is_super_admin) {
+            unset($data['is_ho']);
+        }
+
+        return $data;
+    }
+
     private function company(Request $request)
     {
         return $request->attributes->get('company');
@@ -317,6 +373,7 @@ class UserController extends Controller
     public function toggleStatus(Request $request, User $user): JsonResponse
     {
         $companyId = $this->resolveUserCompanyContext($request, $user);
+        $this->guardBranchTarget($request, $user, $companyId);
         $this->allow($request, 'users.update');
         abort_if((bool) $user->is_super_admin, 403, 'A super admin cannot be deactivated here.');
         $data = $request->validate(['is_active' => ['required', 'boolean']]);

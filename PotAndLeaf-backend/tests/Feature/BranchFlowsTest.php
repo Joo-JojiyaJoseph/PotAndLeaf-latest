@@ -281,3 +281,176 @@ it('restores sales-return stock at the sale branch', function () {
     expect(held($this, $this->calicut->id))->toBe(7.0);
     expect(held($this, $this->main->id))->toBe(20.0);
 });
+
+function cancelSale(object $t, string $id, ?string $action)
+{
+    $t->postJson('/api/sales/'.$id.'/cancel-request', ['reason' => 'Customer changed mind'], as_($t, $t->mgr))->assertOk();
+
+    return $t->postJson('/api/sales/'.$id.'/cancel-approve', $action ? ['paid_action' => $action] : [], as_($t, $t->admin));
+}
+
+function partlyPaidSale(object $t): string
+{
+    $r = sale($t, $t->mgr, 3, null, 'credit')->assertCreated(); // bill 300
+    $id = $r->json('data.id');
+    $t->postJson('/api/sales/'.$id.'/confirm', [], as_($t, $t->mgr))->assertOk();
+    $t->postJson('/api/customer-receipts', ['customer_id' => $t->customer->id, 'sale_id' => $id, 'receipt_date' => now()->toDateString(), 'amount' => 100, 'mode' => 'cash'], as_($t, $t->admin))->assertCreated();
+
+    return $id;
+}
+
+it('asks what to do with money already paid when a sale is cancelled', function () {
+    $id = partlyPaidSale($this);
+    $r = cancelSale($this, $id, null);
+    expect($r->status())->toBe(422);
+    expect($r->json('errors.paid_action'))->not->toBeNull();
+    expect(\App\Models\Sale::find($id)->status)->toBe('confirmed');
+    expect(held($this, $this->calicut->id))->toBe(7.0);
+});
+
+it('keeps the paid amount as customer advance when the sale is cancelled', function () {
+    $id = partlyPaidSale($this);
+    cancelSale($this, $id, 'advance')->assertOk();
+    $sale = \App\Models\Sale::find($id);
+    expect($sale->status)->toBe('cancelled');
+    expect($sale->cancel_paid_action)->toBe('advance');
+    expect((float) $sale->cancel_paid_amount)->toBe(100.0);
+    $c = $this->customer->fresh();
+    expect((float) $c->advance_balance)->toBe(100.0);
+    expect((float) $c->outstanding)->toBe(0.0);
+    expect(held($this, $this->calicut->id))->toBe(10.0);
+    $d = now()->toDateString();
+    $cal = $this->getJson("/api/accounting/cash-book?from=$d&to=$d&location_id={$this->calicut->id}", as_($this, $this->admin))->json('data');
+    expect(json_encode($cal))->toContain('100');
+});
+
+it('records a refund by hand when the sale is cancelled', function () {
+    $id = partlyPaidSale($this);
+    cancelSale($this, $id, 'refund')->assertOk();
+    $sale = \App\Models\Sale::find($id);
+    expect($sale->cancel_paid_action)->toBe('refund');
+    expect((float) $sale->cancel_paid_amount)->toBe(100.0);
+    expect((float) $this->customer->fresh()->advance_balance)->toBe(0.0);
+    expect((float) $this->customer->fresh()->outstanding)->toBe(0.0);
+    $refunds = \App\Models\CustomerRefund::where('sale_id', $id)->get();
+    expect($refunds->count())->toBe(1);
+    expect((float) $refunds->first()->amount)->toBe(100.0);
+    expect($refunds->first()->mode)->toBe('cash');
+    // the cash book shows the money in and the money handed back
+    $d = now()->toDateString();
+    $cal = $this->getJson("/api/accounting/cash-book?from=$d&to=$d&location_id={$this->calicut->id}", as_($this, $this->admin))->json('data');
+    expect(json_encode($cal))->toContain($refunds->first()->refund_no);
+});
+
+it('flags a draft bill short when its branch holds less, even though the company has enough', function () {
+    // Calicut holds 10, main 20 (company 30). A bill for 15 at Calicut is short by 5.
+    $r = sale($this, $this->mgr, 15)->assertCreated();
+    $show = $this->getJson('/api/sales/'.$r->json('data.id'), as_($this, $this->mgr))->assertOk();
+    expect($show->json('data.can.request_shortage'))->toBeTrue();
+    expect(array_values($show->json('data.short_items')))->toBe([5]);
+    $ok = sale($this, $this->mgr, 8)->assertCreated();
+    $this->getJson('/api/sales/'.$ok->json('data.id'), as_($this, $this->mgr))->assertOk();
+    expect($this->getJson('/api/sales/'.$ok->json('data.id'), as_($this, $this->mgr))->json('data.can.request_shortage'))->toBeFalse();
+});
+
+function lot(object $t, ?string $loc, float $qty, string $no): \App\Models\ProductBatch
+{
+    return \App\Models\ProductBatch::create(['company_id' => $t->company->id, 'product_id' => $t->p->id, 'location_id' => $loc, 'batch_no' => $no, 'barcode' => 'BC-'.$no,
+        'qty' => $qty, 'remaining_qty' => $qty, 'cost_price' => 50, 'status' => 'active', 'received_at' => now()->subDay()]);
+}
+
+it('sells from the lot of its own branch and shows only that branch\'s lots on the bill form', function () {
+    $a = lot($this, null, 20, 'MAINLOT');           // no branch recorded = main
+    $b = lot($this, $this->calicut->id, 10, 'CALLOT');
+    $fd = $this->getJson('/api/sales/form-data', as_($this, $this->mgr))->assertOk();
+    $nos = collect($fd->json('data.batches'))->pluck('batch_no')->all();
+    expect($nos)->toContain('CALLOT');   // the form sends all lots with their branch; the screen filters
+    expect($fd->json('data.is_multi_location'))->toBeTrue();
+    // branch user sees the branch's own stock, not the company total
+    expect((float) ($fd->json('data.location_stock')[$this->calicut->id][$this->p->id] ?? -1))->toBe(10.0);
+    $s = sale($this, $this->mgr, 4)->assertCreated();
+    $this->postJson('/api/sales/'.$s->json('data.id').'/confirm', [], as_($this, $this->mgr))->assertOk();
+    expect((float) $a->fresh()->remaining_qty)->toBe(20.0);
+    expect((float) $b->fresh()->remaining_qty)->toBe(6.0);
+    // cancel puts them back on the same lot
+    cancelSale($this, $s->json('data.id'), 'refund')->assertOk();
+    expect((float) $b->fresh()->remaining_qty)->toBe(10.0);
+    expect((float) $a->fresh()->remaining_qty)->toBe(20.0);
+});
+
+it('gives opening stock its own lot at the chosen branch', function () {
+    $cat = \App\Models\ProductCategory::create(['company_id' => $this->company->id, 'name' => 'Plants', 'code' => 'PLT']);
+    $r = $this->postJson('/api/products', ['name' => 'Fern', 'sku' => 'FERN-1', 'opening_stock' => 40, 'opening_location_id' => $this->calicut->id,
+        'cost_price' => 10, 'retail_price' => 20, 'wholesale_price' => 15, 'dealer_price' => 12, 'mrp' => 25, 'gst_rate' => 0, 'unit_id' => $this->p->unit_id, 'category_id' => $cat->id, 'status' => 'active'], as_($this, $this->admin));
+    fwrite(STDERR, "\n[create product] ".$r->status().' '.substr($r->getContent(), 0, 160)."\n");
+    $r->assertCreated();
+    $lot = \App\Models\ProductBatch::where('product_id', $r->json('data.id'))->first();
+    expect($lot->location_id)->toBe($this->calicut->id);
+    $d = fn (string $loc) => count($this->getJson('/api/inventory/batches?location_id='.$loc, as_($this, $this->admin))->json('data') ?? []);
+    expect(collect($this->getJson('/api/inventory/batches?location_id='.$this->calicut->id.'&batch_no=OPEN-FERN', as_($this, $this->admin))->json('data.batches'))->pluck('batch_no')->all())->toContain('OPEN-FERN-1');
+    expect(collect($this->getJson('/api/inventory/batches?location_id='.$this->main->id.'&batch_no=OPEN-FERN', as_($this, $this->admin))->json('data.batches'))->pluck('batch_no')->all())->not->toContain('OPEN-FERN-1');
+});
+
+it('records nothing when an unpaid sale is cancelled', function () {
+    $r = sale($this, $this->mgr, 3, null, 'credit')->assertCreated();
+    $id = $r->json('data.id');
+    $this->postJson('/api/sales/'.$id.'/confirm', [], as_($this, $this->mgr))->assertOk();
+    cancelSale($this, $id, null)->assertOk();   // no paid_action needed: nothing was paid
+    expect(\App\Models\CustomerRefund::where('sale_id', $id)->count())->toBe(0);
+    expect((float) $this->customer->fresh()->outstanding)->toBe(0.0);
+    expect(\App\Models\Sale::find($id)->cancel_paid_action)->toBeNull();
+});
+
+// ---- HO / Company Admin / Branch Admin ----
+function tierUser(object $t, string $slug, string $email, ?string $loc, bool $ho = false): User
+{
+    $role = Role::where('slug', $slug)->first() ?? Role::create(['name' => ucwords(str_replace('-', ' ', $slug)), 'slug' => $slug, 'is_system' => false]);
+    $role->permissions()->sync(Permission::pluck('id'));
+    $u = User::factory()->create(['email' => $email, 'is_super_admin' => $ho, 'is_active' => true]);
+    $u->companies()->attach($t->company->id, ['is_default' => true, 'location_id' => $loc]);
+    $u->roles()->attach($role->id, ['company_id' => $t->company->id]);
+    return $u;
+}
+
+it('branch admin is tied to their branch even if none was saved', function () {
+    $ba = tierUser($this, 'branch-admin', 'ba0@t.test', null);
+    expect($ba->locationIdFor($this->company->id))->toBe((string) $this->main->id);
+});
+
+it('branch admin only manages users of their own branch', function () {
+    $ba = tierUser($this, 'branch-admin', 'ba@t.test', $this->calicut->id);
+    $roleId = Role::where('slug', 'manager')->value('id');
+
+    $r = $this->postJson('/api/users', ['name' => 'New', 'email' => 'n@t.test', 'password' => 'password1', 'role_id' => $roleId, 'location_id' => $this->main->id], as_($this, $ba))->assertCreated();
+    expect($r->json('data.location.id'))->toBe((string) $this->calicut->id);
+
+    // the company-wide Administrator role cannot be handed out
+    $adminRole = Role::where('slug', 'administrator')->value('id');
+    $this->postJson('/api/users', ['name' => 'X', 'email' => 'x@t.test', 'password' => 'password1', 'role_id' => $adminRole], as_($this, $ba))->assertForbidden();
+
+    // cannot touch the company admin, nor someone at another branch
+    $this->putJson('/api/users/'.$this->admin->id, ['name' => 'Z', 'email' => 'a@t.test'], as_($this, $ba))->assertForbidden();
+    $other = tierUser($this, 'cashier', 'o@t.test', $this->main->id);
+    $this->postJson('/api/users/'.$other->id.'/status', ['is_active' => false], as_($this, $ba));
+    $this->deleteJson('/api/users/'.$other->id, [], as_($this, $ba))->assertForbidden();
+
+    $ids = collect($this->getJson('/api/users', as_($this, $ba))->assertOk()->json('data'))->pluck('id');
+    expect($ids)->toContain($ba->id)->not->toContain($other->id)->not->toContain($this->admin->id);
+});
+
+it('company admin sees every branch and branch admin role needs a branch', function () {
+    $roleId = Role::firstOrCreate(['slug' => 'branch-admin'], ['name' => 'Branch Admin', 'is_system' => false])->id;
+    $this->postJson('/api/users', ['name' => 'B', 'email' => 'b@t.test', 'password' => 'password1', 'role_id' => $roleId], as_($this, $this->admin))->assertStatus(422);
+    $this->postJson('/api/users', ['name' => 'B', 'email' => 'b@t.test', 'password' => 'password1', 'role_id' => $roleId, 'location_id' => $this->calicut->id], as_($this, $this->admin))->assertCreated();
+    $fd = $this->getJson('/api/users/form-data', as_($this, $this->admin))->assertOk()->json('data');
+    expect(count($fd['locations']))->toBe(2);
+});
+
+it('only HO can make someone HO', function () {
+    $ho = tierUser($this, 'administrator', 'ho@t.test', null, true);
+    $roleId = Role::where('slug', 'manager')->value('id');
+    $this->postJson('/api/users', ['name' => 'H', 'email' => 'h1@t.test', 'password' => 'password1', 'role_id' => $roleId, 'is_ho' => true], as_($this, $this->admin))->assertCreated();
+    expect(User::where('email', 'h1@t.test')->value('is_super_admin'))->toBeFalsy();
+    $this->postJson('/api/users', ['name' => 'H', 'email' => 'h2@t.test', 'password' => 'password1', 'role_id' => $roleId, 'is_ho' => true], as_($this, $ho))->assertCreated();
+    expect((bool) User::where('email', 'h2@t.test')->value('is_super_admin'))->toBeTrue();
+});

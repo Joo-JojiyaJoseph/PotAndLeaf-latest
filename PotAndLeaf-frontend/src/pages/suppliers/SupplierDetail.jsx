@@ -224,15 +224,19 @@ export default function SupplierDetail() {
                 </thead>
                 <tbody>
                   {rows.map((p) => (
-                    <tr key={p.id} className="border-b border-line/60 last:border-0 hover:bg-paper/60">
+                    <tr key={p.id} className={'border-b border-line/60 last:border-0 hover:bg-paper/60' + (p.status === 'cancelled' ? ' opacity-70' : '')}>
                       <td className="tnum px-4 py-2.5 text-xs text-muted">{p.purchase_date || '—'}</td>
                       <td className="px-4 py-2.5">
-                        <button onClick={() => navigate(`/purchases/${p.id}`)} className="font-medium text-ink hover:text-leaf">{p.purchase_no}</button>
+                        <button onClick={() => navigate(`/purchases/${p.id}`)} className={'font-medium text-ink hover:text-leaf' + (p.status === 'cancelled' ? ' line-through' : '')}>{p.purchase_no}</button>
+                        {p.status === 'cancelled' && <Badge tone="blocked" className="ml-2">Cancelled</Badge>}
+                        {p.status === 'draft' && <Badge tone="pending" className="ml-2">Draft</Badge>}
                       </td>
                       <td className="tnum px-4 py-2.5 text-xs text-muted">{p.invoice_no || '—'}</td>
                       <td className="tnum px-4 py-2.5 text-right text-muted">{p.items_count ?? '—'}</td>
-                      <td className="tnum px-4 py-2.5 text-right">{formatCurrency(p.grand_total)}</td>
-                      <td className="px-4 py-2.5"><Badge tone={payTone[p.payment_status] ?? 'default'}>{p.payment_status}</Badge></td>
+                      <td className={'tnum px-4 py-2.5 text-right' + (p.status === 'cancelled' ? ' line-through' : '')}>{formatCurrency(p.grand_total)}</td>
+                      <td className="px-4 py-2.5">{p.status === 'cancelled'
+                        ? <span className="text-xs text-muted">Cancelled — not counted</span>
+                        : <Badge tone={payTone[p.payment_status] ?? 'default'}>{p.payment_status}</Badge>}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -26,28 +26,25 @@ const iconBtn =
 
 export default function Topbar({ onMenu }) {
   const { user, activeCompany, logout, isSuperAdmin, can, reloadPermissions } = useAuth();
-  // Access requests: how many wait for me (admins) and answers to my own requests.
-  const noticesQ = useQuery({
-    queryKey: ['access-notices', activeCompany?.id],
-    queryFn: () => api.get('/access-requests/notices').then((r) => r.data.data),
+  // Notifications: the bell shows the unread ones; the Notifications page keeps them all.
+  const notesQ = useQuery({
+    queryKey: ['notifications', 'bell', activeCompany?.id],
+    queryFn: () => api.get('/notifications', { params: { filter: 'unread', limit: 8 } }).then((r) => r.data.data),
     enabled: Boolean(activeCompany && user),
     refetchInterval: 60_000,
   });
-  const waiting = noticesQ.data?.waiting_for_me ?? 0;
-  const answers = noticesQ.data?.my_answers ?? [];
-  // Stock counts that already changed the stock and wait for head office / admin to check them.
-  const stockCounts = noticesQ.data?.stock_counts ?? [];
-  const seenKey = `pl_seen_answers_${user?.id ?? ''}`;
-  const [seen, setSeen] = useState(() => { try { return JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch { return []; } });
-  const unseen = answers.filter((a) => !seen.includes(a.id));
-  const badge = waiting + unseen.length + stockCounts.length;
+  const unreadItems = notesQ.data?.items ?? [];
+  const badge = notesQ.data?.unread_count ?? 0;
   // A newly approved request: load the new permissions straight away (menu updates, no refresh needed).
-  const newlyApproved = unseen.filter((a) => a.status === 'approved').map((a) => a.id).join(',');
+  const newlyApproved = unreadItems.filter((a) => a.type === 'access_answer' && a.status === 'approved').map((a) => a.key).join(',');
   useEffect(() => { if (newlyApproved) reloadPermissions?.(); }, [newlyApproved, reloadPermissions]);
-  function markSeen() {
-    const ids = [...new Set([...seen, ...answers.map((a) => a.id)])].slice(-50);
-    setSeen(ids);
-    try { localStorage.setItem(seenKey, JSON.stringify(ids)); } catch { /* ignore */ }
+  const waiting = unreadItems.filter((n) => n.type === 'access_waiting').length;
+  const refreshNotes = () => queryClient.invalidateQueries({ queryKey: ['notifications'] });
+  function readOne(key) {
+    api.post('/notifications/read', { keys: [key] }).then(refreshNotes).catch(() => {});
+  }
+  function readAll() {
+    api.post('/notifications/read', { all: true }).then(refreshNotes).catch(() => {});
   }
   const [menuOpen, setMenuOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -125,7 +122,7 @@ export default function Topbar({ onMenu }) {
           aria-label="Notifications"
           aria-expanded={notesOpen}
           title="Notifications"
-          onClick={() => { setNotesOpen((v) => !v); setMenuOpen(false); if (!notesOpen) markSeen(); }}
+          onClick={() => { setNotesOpen((v) => !v); setMenuOpen(false); }}
         >
           <BellIcon className="size-[18px]" />
           {badge > 0 && <span className="absolute -right-0.5 -top-0.5 flex min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold leading-[18px] text-white">{badge}</span>}
@@ -164,43 +161,33 @@ export default function Topbar({ onMenu }) {
         >
           <div className="border-b border-line px-4 py-3">
             <p className="text-sm font-semibold text-ink">Notifications</p>
-            <p className="text-xs text-muted">Stock checks, access requests and answers</p>
+            <p className="text-xs text-muted">Unread alerts</p>
           </div>
-          {stockCounts.map((v) => (
-            <Link key={v.id} to={`/stock-verifications/${v.id}${isSuperAdmin && v.company_id ? `?company_id=${v.company_id}` : ''}`} onClick={() => setNotesOpen(false)} className="flex items-start gap-3 border-b border-line px-4 py-3 hover:bg-leaf-soft/60">
-              <ClipboardDocumentCheckIcon className="mt-0.5 size-5 shrink-0 text-amber" />
+          {unreadItems.map((n) => (
+            <Link key={n.key} to={n.link} onClick={() => { readOne(n.key); setNotesOpen(false); }} className="flex items-start gap-3 border-b border-line px-4 py-3 hover:bg-leaf-soft/60">
+              {n.type === 'stock' && <ClipboardDocumentCheckIcon className="mt-0.5 size-5 shrink-0 text-amber" />}
+              {n.type === 'access_waiting' && <InboxArrowDownIcon className="mt-0.5 size-5 shrink-0 text-amber" />}
+              {n.type === 'access_answer' && <KeyIcon className={'mt-0.5 size-5 shrink-0 ' + (n.status === 'approved' ? 'text-leaf' : 'text-danger')} />}
               <span className="text-sm">
-                {v.is_quick ? 'Stock was corrected while billing' : 'Stock count'} <b>{v.count_no}</b> changed the stock of <b>{v.changed}</b> item{v.changed === 1 ? '' : 's'}{isSuperAdmin && v.company_name ? ` at ${v.company_name}` : ''}. Please check it and click Verify.
-                <span className="block text-[11px] text-faint">{formatDateTime(v.applied_at)}</span>
+                <b>{n.title}</b>
+                <span className="block text-xs text-muted">{n.body}</span>
+                <span className="block text-[11px] text-faint">{formatDateTime(n.created_at)}</span>
               </span>
             </Link>
           ))}
-          {waiting > 0 && (
-            <Link to="/access-requests" onClick={() => setNotesOpen(false)} className="flex items-start gap-3 border-b border-line px-4 py-3 hover:bg-leaf-soft/60">
-              <InboxArrowDownIcon className="mt-0.5 size-5 shrink-0 text-amber" />
-              <span className="text-sm"><b>{waiting}</b> access request{waiting === 1 ? '' : 's'} waiting for you to approve or reject.</span>
-            </Link>
-          )}
-          {answers.map((a) => (
-            <Link key={a.id} to="/request-access" onClick={() => setNotesOpen(false)} className="flex items-start gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-leaf-soft/60">
-              <KeyIcon className={'mt-0.5 size-5 shrink-0 ' + (a.status === 'approved' ? 'text-leaf' : 'text-danger')} />
-              <span className="text-sm">
-                Your access request was <b>{a.status}</b>{a.decided_by ? ` by ${a.decided_by}` : ''}.
-                {a.status === 'approved' && ' You can use it now.'}
-                {a.decision_note && <span className="block text-xs text-muted">“{a.decision_note}”</span>}
-                <span className="block text-[11px] text-faint">{formatDateTime(a.decided_at)}</span>
-              </span>
-            </Link>
-          ))}
-          {waiting === 0 && answers.length === 0 && stockCounts.length === 0 && (
+          {unreadItems.length === 0 && (
             <div className="px-4 py-8 text-center">
               <span className="mx-auto flex size-10 items-center justify-center rounded-full bg-leaf-soft text-leaf">
                 <BellIcon className="size-5" />
               </span>
               <p className="mt-3 text-sm font-medium text-ink">You are all caught up</p>
-              <p className="mt-1 text-xs text-muted">New alerts will appear here.</p>
+              <p className="mt-1 text-xs text-muted">No unread notifications.</p>
             </div>
           )}
+          <div className="flex items-center justify-between px-4 py-2.5 text-xs">
+            <button type="button" onClick={readAll} disabled={badge === 0} className="font-medium text-leaf hover:underline disabled:text-faint disabled:no-underline">Mark all as read</button>
+            <Link to="/notifications" onClick={() => setNotesOpen(false)} className="font-medium text-leaf hover:underline">View all notifications</Link>
+          </div>
         </div>,
         document.body,
       )}

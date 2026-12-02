@@ -44,6 +44,7 @@ const LocationsList = lazy(() => import('./pages/locations/LocationsList'));
 const TransferForm = lazy(() => import('./pages/transfers/TransferForm'));
 const HelpPage = lazy(() => import('./pages/help/HelpPage'));
 const RequestAccessPage = lazy(() => import('./pages/access/RequestAccessPage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const AccessRequestsPage = lazy(() => import('./pages/access/AccessRequestsPage'));
 const RequestStockForm = lazy(() => import('./pages/transfers/RequestStockForm'));
 const TransferDetail = lazy(() => import('./pages/transfers/TransferDetail'));
@@ -138,6 +139,7 @@ export default function App() {
             <Route path="masters" element={<PermissionRoute anyOf={['categories.view', 'subcategories.view', 'units.view']}><MastersPage /></PermissionRoute>} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="help" element={<HelpPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
             <Route path="request-access" element={<RequestAccessPage />} />
             <Route path="access-requests" element={<PermissionRoute permission="users.update"><AccessRequestsPage /></PermissionRoute>} />
             <Route path="bulk-splits" element={<PermissionRoute permission="bulk_splits.view"><BulkSplitsList /></PermissionRoute>} />

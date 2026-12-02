@@ -96,7 +96,7 @@ class ConfirmSalesReturn
                     }
                 } else {
                     // Sold without a scanned batch (taken oldest-first): refill those batches.
-                    $this->inventory->restoreBatchesFifo($product->id, (float) $item->qty);
+                    $this->inventory->restoreBatchesFifo($product->id, (float) $item->qty, $return->location_id);
                 }
             }
 

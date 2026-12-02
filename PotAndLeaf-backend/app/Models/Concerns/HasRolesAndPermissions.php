@@ -125,6 +125,11 @@ trait HasRolesAndPermissions
             $id = null;
         }
 
+        // A Branch Admin is always tied to a branch; if none was saved, fall back to the main one rather than seeing everything.
+        if (! $id && Schema::hasColumn('company_user', 'location_id') && $this->hasRole('branch-admin', $companyId)) {
+            $id = Location::forCompany($companyId)->where('is_active', true)->orderByDesc('is_default')->orderBy('name')->value('id');
+        }
+
         return $this->locationIdCache[$companyId] = $id ? (string) $id : null;
     }
 

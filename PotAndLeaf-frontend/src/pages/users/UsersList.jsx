@@ -15,7 +15,7 @@ import Pagination from '../../components/Pagination';
 import StatusToggle from '../../components/StatusToggle';
 import LocationFilter, { useLocationFilter } from '../../components/LocationFilter';
 
-const empty = { name: '', email: '', password: '', phone: '', role_id: '', location_id: '', is_active: true };
+const empty = { name: '', email: '', password: '', phone: '', role_id: '', location_id: '', is_active: true, is_ho: false };
 const selectCls = 'h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm focus:outline-none focus:ring-2 focus:ring-leaf/25';
 
 export default function UsersList() {
@@ -129,7 +129,7 @@ export default function UsersList() {
     setPickedCompany(!isSuperAdmin || Boolean(createCompanyId));
   };
   const openEdit = (u) => {
-    setForm({ name: u.name, email: u.email, password: '', phone: u.phone ?? '', role_id: u.roles?.[0]?.id ?? '', location_id: u.location?.id ?? '', is_active: u.is_active });
+    setForm({ name: u.name, email: u.email, password: '', phone: u.phone ?? '', role_id: u.roles?.[0]?.id ?? '', location_id: u.location?.id ?? '', is_active: u.is_active, is_ho: Boolean(u.is_super_admin) });
     setErrors({});
     setEditing(u);
     setFormCompanyId(resolveUserCompany(u) ?? '');
@@ -142,7 +142,8 @@ export default function UsersList() {
   const locations = formData?.locations ?? [];
   // An Administrator works across the whole company (acts as head office there); everyone else is based at one branch or godown.
   const pickedRole = roles.find((r) => String(r.id) === String(form.role_id));
-  const isAdminRole = /admin/i.test(pickedRole?.name ?? '');
+  const isAdminRole = pickedRole?.slug === 'administrator';
+  const isBranchAdminRole = pickedRole?.slug === 'branch-admin';
   const mainLocationId = locations.find((l) => l.is_default)?.id ?? locations[0]?.id ?? '';
   const effectiveLocationId = isAdminRole ? '' : (form.location_id || mainLocationId);
   const pickedLocation = locations.find((l) => String(l.id) === String(form.location_id));
@@ -212,7 +213,7 @@ export default function UsersList() {
                       <button onClick={() => navigate(userDetailPath(u))} className="text-ink hover:text-leaf">{u.name}</button>
                     </td>
                     <td className="px-4 py-2.5 text-muted">{u.email}</td>
-                    <td className="px-4 py-2.5">{u.roles?.length ? <Badge tone="info">{u.roles[0].name}</Badge> : <span className="text-muted">—</span>}</td>
+                    <td className="px-4 py-2.5">{u.is_super_admin && <Badge tone="active">HO</Badge>}{u.roles?.length ? <Badge tone="info">{u.roles[0].slug === 'administrator' ? 'Company Admin' : u.roles[0].name}</Badge> : (!u.is_super_admin && <span className="text-muted">—</span>)}</td>
                     <td className="px-4 py-2.5 text-sm text-muted">{u.location ? `${u.location.name} (${u.location.type === 'godown' ? 'Godown' : 'Branch'})` : '—'}</td>
                     <td className="tnum px-4 py-2.5 text-xs text-muted">{u.phone || '—'}</td>
                     <td className="px-4 py-2.5">
@@ -291,19 +292,28 @@ export default function UsersList() {
           <Field label="Role" error={err('role_id')}>
             <Select value={form.role_id} onChange={set('role_id')} className={selectCls}>
               <option value="">No role</option>
-              {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              {roles.map((r) => <option key={r.id} value={r.id}>{r.slug === 'administrator' ? 'Company Admin' : r.name}</option>)}
             </Select>
           </Field>
-          <Field label="Works at" error={err('location_id')}>
+          <Field label="Works at" required={isBranchAdminRole} error={err('location_id')}>
             {isAdminRole ? (
-              <p className="rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-muted">Whole company — an administrator acts as head office here.</p>
+              <p className="rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-muted">Whole company — a Company Admin sees every branch of this company.</p>
             ) : (
             <Select value={effectiveLocationId} onChange={set('location_id')} className={selectCls}>
               {locations.map((l) => <option key={l.id} value={l.id}>{l.name} — {l.type === 'godown' ? 'Godown' : 'Branch'}</option>)}
             </Select>
             )}
+            {isBranchAdminRole && <p className="mt-1 text-xs text-muted">Branch Admin sees and manages only this branch, including its staff.</p>}
             {!isAdminRole && pickedLocation?.type === 'godown' && <p className="mt-1 text-xs text-warning">A user based at a godown can only use stock transfers.</p>}
           </Field>
+          {isSuperAdmin && (
+            <Field label="HO (Head Office)">
+              <Select value={form.is_ho ? '1' : '0'} onChange={(e) => setForm((f) => ({ ...f, is_ho: e.target.value === '1' }))} className={selectCls}>
+                <option value="0">No</option>
+                <option value="1">Yes — can see all companies and all data</option>
+              </Select>
+            </Field>
+          )}
           <Field label="Status">
             <Select value={form.is_active ? '1' : '0'} onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.value === '1' }))} className={selectCls}>
               <option value="1">Active</option>

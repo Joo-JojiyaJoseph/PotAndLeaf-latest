@@ -171,6 +171,33 @@ The user's page (**Setup → Users → click the name**) lists these **Extra per
 
 ![User page with role and extra permissions](img/70-user-detail.jpg#1503x1091)
 
+### 2.2a The three levels: HO, Company Admin, Branch Admin
+
+| Level | What they see and do |
+|---|---|
+| **HO (Head Office)** | All data of **all companies**. Only HO can switch the "HO" option on a user (Users → edit → *HO (Head Office)*). |
+| **Company Admin** | Everything in **their company and all its branches**. This is the old "Administrator" role, renamed. Not tied to a branch. |
+| **Branch Admin** | Only **their own branch**. Can add and manage the staff of that branch (not other branches, not the Company Admin). |
+
+- When you pick the **Branch Admin** role, **Works at** is compulsory. If it was ever left empty, the main branch is used, so a Branch Admin never sees the whole company.
+- A Branch Admin can only create users at their own branch, and cannot give the Company Admin role.
+- Run the new migration `2026_12_08_000001_company_admin_and_branch_admin_roles` once so the Branch Admin role appears.
+
+### 2.2b Notifications
+
+Click the **bell** (top right) to see your **unread** alerts. Click one to open it. It is marked as read and leaves the bell. **Mark all as read** clears them at once, and **View all notifications** (or **Help → Notifications** in the menu) opens the full page.
+
+On the **Notifications** page:
+
+- Tabs **All / Unread / Read**. Unread ones are highlighted with a green dot.
+- **✓ / envelope button** on a row: mark it read or unread.
+- **Bin button**: delete it. Tick several rows to read, unread or delete them together. **Delete read** removes everything you have already read.
+- Deleting a notification only removes it from **your** list. The stock count or access request itself is not changed.
+
+What you may get: stock counts waiting to be verified (admins and head office), access requests waiting for approval (admins), and answers to your own access requests.
+
+Run the migration `2026_12_09_000001_create_notification_states` once to turn this on.
+
 ### 2.3 Categories and units
 
 **Setup → Categories & Units** has three tabs: **Categories** (Live Plants, Pots & Planters…), **Subcategories** and **Units** (Nos, kg, bag…). Click **New category** (or New unit) and type a name and a short code. Every product needs a category.
@@ -471,6 +498,9 @@ The formulas in words:
 
 ### 3.5 Batches and barcode labels
 
+**Batches follow the branch.** Every lot sits at one branch or godown. Opening stock makes its own lot at the branch you pick in **Opening stock at**. A purchase puts its lot at the bill's branch. When a stock transfer is received, the plants leave the sending branch's lots (oldest first) and arrive as a new lot of the receiving branch, with its own barcode. A sale, sales return or stock count uses only that branch's lots, and the **Batches & barcodes** page can be filtered by branch. On the New Sale screen the batch list shows only the lots of the branch you sell from, and never more than that branch holds. A lot recorded before branches were tracked has no branch saved, so it counts as the main branch's.
+
+
 **Stock → Batches & Barcodes** shows every lot with how many are left. Click **Print all**, or use **Setup → Products → Labels** to choose how many stickers to print for each batch (**Match stock** prints one per piece).
 
 ![Batches and barcodes](img/23-batches.jpg#1503x1091)
@@ -688,6 +718,10 @@ The **Receipt history** tab shows every receipt. Voiding a receipt undoes it, in
 - It cannot be more than what is still owed on that bill. Voiding the receipt voids its discount too.
 
 > Example: bill ₹1,000, the customer pays ₹950 cash with a ₹50 discount → ₹950 in the Cash Book, ₹50 as Discount Allowed, the bill is fully paid.
+
+### 4.3a Cancelling a bill
+
+**Cancelling a bill that was already (part) paid:** a confirmed bill that has **nothing paid** is cancelled with no money record at all. When the bill has money paid on it (fully or partly), you must choose: **Give it back by hand** (the money is handed back and recorded as a refund, RFC-…, in the Cash / Bank book, with the way it is paid back: cash, UPI, card, bank or cheque) or **Keep as customer advance** (the money stays in the Cash / Bank book and becomes the customer's advance balance, to use on their next bill; not possible for a walk-in bill). Stock comes back to the branch, and the bill shows what was done with the money. Any customer advance that had been used on the bill goes back to the customer.
 
 ### 4.4 Goods come back — Sales return
 
@@ -945,7 +979,7 @@ Count the shelves now and then so the app matches reality.
 1. **Stock → Stock Count → New.**
 2. Choose company, **Count date** and the area counted.
 3. The sheet has **one row per batch** (batch number, barcode label and date), oldest first; a product with no batches has one row. Count the pieces of each batch on the shelf (match the barcode label) and type the **Counted** number. The **Variance** (counted − system) shows at once. Type a batch number or barcode in the filter box to find its row.
-4. Save, then click **Update stock now**. **The stock changes at once** — no approval is needed first. The count is marked **Needs check** and head office / admin get a notice in the bell (top right).
+4. Save, then click **Update stock now**. **The stock changes at once** — no approval is needed first. The count is marked **Needs check** and head office / admin get a notice in the bell (top right). Once you open the bell and read the notice, it is marked as read and does not appear again (the count stays under Stock counts until someone clicks Verify).
 5. Head office / admin open the count, look at it and click **Verify**. Verify only marks it as checked; it does not change the stock again. You can keep billing before it is verified. If the count was wrong, make a new count to correct it.
 6. Each batch is set to its own count, and the product's stock changes by the same total. In a company with several branches and godowns, choose **Branch / godown counted** first: the sheet then shows that location's stock, and the count sets that location's stock (counted product by product).
 
@@ -1625,3 +1659,6 @@ Every list (Sales, Purchases, Returns, Orders, Rentals, Receipts, Payments, Prod
 **I need a page that is not in my menu.** Use **Request Access** (Help menu), tick what you need and say why. The bell tells you when the admin answers.
 
 **An export file is empty.** Choose one company at the top of Reports (and a customer or supplier when the report asks), or other dates, then export again.
+
+
+> **Customer and supplier pages:** in *Purchase history*, a cancelled bill or purchase is shown with a red **Cancelled** tag, struck through, and marked "not counted" in the Payment column, so you can tell it apart from real bills.

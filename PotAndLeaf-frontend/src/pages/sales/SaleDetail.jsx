@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircleIcon, XCircleIcon, PrinterIcon, BanknotesIcon, ChatBubbleLeftRightIcon, ArrowPathIcon, ClockIcon } from '@heroicons/react/24/outline';
 import api, { withCompany } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
-import { Badge, Button, Card, Field, Input, Modal, Spinner, Textarea } from '../../components/ui';
+import { Badge, Button, Card, Field, Input, Modal, Select, Spinner, Textarea } from '../../components/ui';
 import { DetailHeader, Section, InfoGrid, InfoItem, DetailLoading, DetailError, NextStep } from '../../components/detail';
 import { formatCurrency, formatDate } from '../../lib/format';
 import { printInvoice } from '../../lib/invoicePrint';
@@ -27,6 +27,9 @@ export default function SaleDetail() {
   const toast = useToast();
   const headerCompanyId = searchParams.get('company_id') || companyId;
   const [cancelModal, setCancelModal] = useState(false);
+  const [paidModal, setPaidModal] = useState(null); // 'cancel' | 'approve' when money was already paid
+  const [paidAction, setPaidAction] = useState('');
+  const [refundMode, setRefundMode] = useState('');
   const [cancelReason, setCancelReason] = useState('');
   const [rejectModal, setRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
@@ -59,8 +62,8 @@ export default function SaleDetail() {
   });
   const confirm = useConfirm();
   const cancelM = useMutation({
-    mutationFn: () => api.delete(`/sales/${id}`, withCompany(recordCompanyId)),
-    onSuccess: (res) => { invalidate(); toast.success(res?.data?.message || 'Sale cancelled.'); },
+    mutationFn: (action) => api.delete(`/sales/${id}`, { ...withCompany(recordCompanyId), params: action ? { paid_action: action, ...(action === 'refund' && refundMode ? { refund_mode: refundMode } : {}) } : {} }),
+    onSuccess: (res) => { invalidate(); setPaidModal(null); toast.success(res?.data?.message || 'Sale cancelled.'); },
     onError: (err) => toast.error(err.response?.data?.message || 'Could not cancel sale.'),
   });
   const cancelRequestM = useMutation({
@@ -69,8 +72,8 @@ export default function SaleDetail() {
     onError: (err) => toast.error(err.response?.data?.message || 'Could not submit request.'),
   });
   const cancelApproveM = useMutation({
-    mutationFn: () => api.post(`/sales/${id}/cancel-approve`, {}, withCompany(recordCompanyId)),
-    onSuccess: (res) => { invalidate(); toast.success(res?.data?.message || 'Cancellation approved.'); },
+    mutationFn: (action) => api.post(`/sales/${id}/cancel-approve`, action ? { paid_action: action, ...(action === 'refund' && refundMode ? { refund_mode: refundMode } : {}) } : {}, withCompany(recordCompanyId)),
+    onSuccess: (res) => { invalidate(); setPaidModal(null); toast.success(res?.data?.message || 'Cancellation approved.'); },
     onError: (err) => toast.error(err.response?.data?.message || 'Could not approve cancellation.'),
   });
   const cancelRejectM = useMutation({
@@ -168,7 +171,7 @@ export default function SaleDetail() {
             </Button>
           )}
           {s.can?.cancel && (
-            <Button variant="ghost" size="sm" onClick={async () => { if (await confirm({ title: 'Cancel this bill', message: 'Cancel this draft bill? It has not been confirmed, so no stock or money has moved.', confirmLabel: 'Yes, cancel', cancelLabel: 'Keep it' })) cancelM.mutate(); }} disabled={cancelM.isPending}>
+            <Button variant="ghost" size="sm" onClick={async () => { if (s.status === 'confirmed' && Number(s.amount_paid) > 0) { setPaidAction(''); setRefundMode(''); setPaidModal('cancel'); return; } if (await confirm({ title: 'Cancel this bill', message: s.status === 'confirmed' ? 'Cancel this confirmed bill? Stock comes back and the customer balance, loyalty points and commission are reversed. This cannot be undone.' : 'Cancel this draft bill? It has not been confirmed, so no stock or money has moved.', confirmLabel: 'Yes, cancel', cancelLabel: 'Keep it' })) cancelM.mutate(); }} disabled={cancelM.isPending}>
               <XCircleIcon className="size-4" /> Cancel
             </Button>
           )}
@@ -179,7 +182,7 @@ export default function SaleDetail() {
           )}
           {s.can?.cancel_approve && (
             <>
-              <Button variant="ghost" size="sm" onClick={async () => { if (await confirm({ title: 'Approve cancellation', message: 'Cancel this confirmed bill? Stock comes back, the customer balance, loyalty points and commission are reversed. This cannot be undone.', confirmLabel: 'Approve cancel', cancelLabel: 'Keep bill' })) cancelApproveM.mutate(); }} disabled={cancelApproveM.isPending}>
+              <Button variant="ghost" size="sm" onClick={async () => { if (Number(s.amount_paid) > 0) { setPaidAction(''); setRefundMode(''); setPaidModal('approve'); return; } if (await confirm({ title: 'Approve cancellation', message: 'Cancel this confirmed bill? Stock comes back, the customer balance, loyalty points and commission are reversed. This cannot be undone.', confirmLabel: 'Approve cancel', cancelLabel: 'Keep bill' })) cancelApproveM.mutate(); }} disabled={cancelApproveM.isPending}>
                 <CheckCircleIcon className="size-4" /> Approve cancel
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setRejectModal(true)}>
@@ -199,6 +202,13 @@ export default function SaleDetail() {
         proforma: 'This is a quotation (proforma). No stock moves. When the customer agrees, click “Convert to tax invoice” to make it a real bill.',
         cancel_requested: 'Cancellation is waiting for head office approval.',
       }[s.status] ?? (s.status === 'confirmed' && s.customer_id && ['unpaid', 'partial'].includes(s.payment_status) ? 'The customer still owes money on this bill. Click “Record receipt” when they pay.' : null)}</NextStep>
+
+      {s.status === 'cancelled' && s.cancel_paid_action && (
+        <Card className="p-4 text-sm">
+          <p className="font-medium text-ink">Cancelled — money already paid</p>
+          <p className="mt-1 text-muted">{formatCurrency(s.cancel_paid_amount)} {s.cancel_paid_action === 'advance' ? 'was kept as the customer\'s advance.' : 'was given back to the customer by hand.'}{(s.cancel_refunds ?? []).length > 0 && ` Refund ${s.cancel_refunds.map((r) => `${r.refund_no} (${r.mode})`).join(', ')}.`}</p>
+        </Card>
+      )}
 
       {s.cancel_requested_at && s.status === 'confirmed' && (
         <Card className="border-warning/40 bg-warning-soft/30 p-4 text-sm">
@@ -274,6 +284,33 @@ export default function SaleDetail() {
         </Card>
       </div>
 
+      <Modal open={Boolean(paidModal)} onClose={() => setPaidModal(null)} title="Money already paid on this bill">
+        <div className="space-y-4">
+          <p className="text-sm text-muted">The customer has already paid <b>{formatCurrency(s.amount_paid)}</b> on {s.sale_no}. What should happen to this money? Stock comes back and the bill is reversed either way.</p>
+          <div className="space-y-2">
+            <label className={`flex cursor-pointer gap-3 rounded-xl border p-3 text-sm ${paidAction === 'refund' ? 'border-leaf bg-leaf-soft' : 'border-line'}`}>
+              <input type="radio" name="paid_action" className="mt-1" checked={paidAction === 'refund'} onChange={() => setPaidAction('refund')} />
+              <span><b>Give it back by hand</b><br /><span className="text-muted">The money is handed back to the customer. It is recorded as a refund in the Cash Book / Bank Book, so the book stays correct.</span></span>
+            </label>
+            <label className={`flex gap-3 rounded-xl border p-3 text-sm ${!s.customer_id ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${paidAction === 'advance' ? 'border-leaf bg-leaf-soft' : 'border-line'}`}>
+              <input type="radio" name="paid_action" className="mt-1" disabled={!s.customer_id} checked={paidAction === 'advance'} onChange={() => setPaidAction('advance')} />
+              <span><b>Keep as customer advance</b><br /><span className="text-muted">{s.customer_id ? 'The money stays in your cash / bank book and becomes the customer\'s advance, to use on the next bill.' : 'Not possible for a walk-in bill (no customer).'}</span></span>
+            </label>
+          </div>
+          {paidAction === 'refund' && (
+            <Field label="Refund paid by">
+              <Select value={refundMode || (['cash', 'upi', 'card'].includes(s.payment_mode) ? s.payment_mode : 'cash')} onChange={(e) => setRefundMode(e.target.value)}>
+                <option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank transfer</option><option value="cheque">Cheque</option>
+              </Select>
+            </Field>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setPaidModal(null)}>Keep bill</Button>
+            <Button disabled={!paidAction || cancelM.isPending || cancelApproveM.isPending} onClick={() => (paidModal === 'approve' ? cancelApproveM : cancelM).mutate(paidAction)}>Cancel the bill</Button>
+          </div>
+        </div>
+      </Modal>
+
       <Modal open={cancelModal} onClose={() => setCancelModal(false)} title="Request cancellation">
         <div className="space-y-4">
           <Field label="Cancellation reason" required>
@@ -314,13 +351,13 @@ export default function SaleDetail() {
         )}
       >
         <p className="text-sm text-muted">
-          These items are short on this bill. Check whether another company has them. Stock at another company becomes a transfer request to that company; a backorder is created only for what no company can supply.
+          These items are short at this bill's branch. Stock held at another branch or godown becomes a stock transfer request to this branch; a backorder (waiting order) is created only for what no branch or godown has.
         </p>
         <div className="mt-4 space-y-4">
           {(s.items ?? []).filter((it) => Number(s.short_items?.[it.id]) > 0).map((it) => (
             <div key={it.id}>
               <p className="mb-1.5 text-sm font-medium">{it.product_name} <span className="font-normal text-danger">· short by {s.short_items[it.id]}</span></p>
-              <CrossBranchStockPanel productId={it.product_id} companyId={recordCompanyId} shortage />
+              <CrossBranchStockPanel productId={it.product_id} companyId={recordCompanyId} locationId={s.location_id} shortage />
             </div>
           ))}
         </div>

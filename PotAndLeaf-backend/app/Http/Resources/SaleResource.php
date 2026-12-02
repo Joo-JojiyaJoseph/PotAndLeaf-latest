@@ -55,6 +55,9 @@ class SaleResource extends JsonResource
             'confirmed_at'  => optional($this->confirmed_at)->toIso8601String(),
             'cancel_requested_at'     => optional($this->cancel_requested_at)->toIso8601String(),
             'cancel_reason'           => $this->cancel_reason,
+            'cancel_paid_action'      => $this->cancel_paid_action,
+            'cancel_paid_amount'      => (float) ($this->cancel_paid_amount ?? 0),
+            'cancel_refunds'          => $this->when($this->status === 'cancelled' && $this->cancel_paid_action === 'refund', fn () => \App\Models\CustomerRefund::where('sale_id', $this->id)->orderBy('created_at')->get(['refund_no', 'amount', 'mode', 'refund_date'])->map(fn ($r) => ['refund_no' => $r->refund_no, 'amount' => (float) $r->amount, 'mode' => $r->mode, 'date' => optional($r->refund_date)->toDateString()])->values()),
             'cancel_rejection_reason' => $this->cancel_rejection_reason,
             'cancel_requested_by'     => $this->whenLoaded('cancelRequestedBy', fn () => $this->cancelRequestedBy?->name),
             'cancel_reviewed_by'      => $this->whenLoaded('cancelReviewedBy', fn () => $this->cancelReviewedBy?->name),
@@ -96,7 +99,13 @@ class SaleResource extends JsonResource
         if ($this->status !== 'draft' || ! $this->relationLoaded('items')) {
             return [];
         }
-        $stock = \App\Models\Product::query()->whereIn('id', $this->items->pluck('product_id')->filter())->pluck('current_stock', 'id');
+        $ids = $this->items->pluck('product_id')->filter()->values()->all();
+        $stock = \App\Models\Product::query()->whereIn('id', $ids)->pluck('current_stock', 'id');
+        // With several branches / godowns the bill is short when ITS branch holds less, whatever the company total.
+        $locations = app(\App\Services\LocationStockService::class);
+        if ($this->location_id && $ids && $locations->isMultiLocation($this->company_id)) {
+            $stock = collect($locations->heldAt((string) $this->location_id, $ids));
+        }
         $out = [];
         foreach ($this->items as $item) {
             if (! $item->product_id) {

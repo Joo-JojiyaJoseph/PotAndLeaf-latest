@@ -95,8 +95,8 @@ class ApproveStockVerification
             //   shortage → taken off the oldest batches first (FIFO)
             //   excess   → added to the newest batch of this product
             $slices = $outside ? [] : ($delta < 0
-                ? $this->inventory->consumeBatchesFifo($product->id, abs($delta))
-                : $this->addToNewestBatch($product->id, $delta));
+                ? $this->inventory->consumeBatchesFifo($product->id, abs($delta), $multi ? $locationId : null)
+                : $this->addToNewestBatch($product->id, $delta, $multi ? $locationId : null));
 
             $covered = round(array_sum(array_column($slices, 'qty')), 3);
             $postings = array_map(fn ($s) => [$s['qty'], $s['batch_id'], $s['batch_no']], $slices);
@@ -171,8 +171,31 @@ class ApproveStockVerification
     }
 
     /** @return list<array{batch_id: string, batch_no: ?string, qty: float}> */
-    private function addToNewestBatch(string $productId, float $qty): array
+    private function addToNewestBatch(string $productId, float $qty, ?string $locationId = null): array
     {
+        // A count at one branch adds its extra plants to a lot of THAT branch.
+        if ($locationId) {
+            $product = Product::find($productId);
+            $isMain = app(LocationStockService::class)->isMain($product->company_id, $locationId);
+            $here = ProductBatch::query()->where('product_id', $productId)
+                ->when($isMain, fn ($q) => $q->where(fn ($w) => $w->whereNull('location_id')->orWhere('location_id', $locationId)), fn ($q) => $q->where('location_id', $locationId))
+                ->orderByDesc('received_at')->orderByDesc('created_at')->lockForUpdate()->first();
+            if (! $here) {
+                $here = ProductBatch::create([
+                    'company_id' => $product->company_id, 'product_id' => $productId, 'location_id' => $isMain ? null : $locationId,
+                    'batch_no' => 'CNT-'.$product->sku.'-'.now()->format('ymdHis'),
+                    'barcode' => 'PLC'.$product->company_id.'-'.strtoupper(substr(str_replace('-', '', (string) \Illuminate\Support\Str::uuid()), 0, 12)),
+                    'qty' => 0, 'remaining_qty' => 0, 'cost_price' => (float) $product->cost_price, 'status' => 'active', 'received_at' => now(),
+                ]);
+            }
+            $here->qty = round((float) $here->qty + $qty, 3);
+            $here->remaining_qty = round((float) $here->remaining_qty + $qty, 3);
+            $here->status = 'active';
+            $here->save();
+
+            return [['batch_id' => $here->id, 'batch_no' => $here->batch_no, 'qty' => round($qty, 3)]];
+        }
+
         $batch = ProductBatch::query()
             ->where('product_id', $productId)
             ->orderByDesc('received_at')

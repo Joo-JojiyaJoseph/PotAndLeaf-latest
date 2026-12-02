@@ -106,7 +106,7 @@ export default function SaleForm() {
   const branches = allLocations.filter((l) => l.type !== 'godown');
   const sellFromOptions = branches.length ? branches : allLocations;
   const locationStock = data?.location_stock ?? {};
-  const isMultiLocation = allLocations.length > 1;
+  const isMultiLocation = data?.is_multi_location ?? allLocations.length > 1;
   const rawProducts = data?.products ?? [];
   const products = useMemo(() => (isMultiLocation && header.location_id
     ? rawProducts.map((p) => ({ ...p, current_stock: Number(locationStock[header.location_id]?.[p.id] ?? 0) }))
@@ -142,9 +142,18 @@ export default function SaleForm() {
   // Batches with stock, oldest first, grouped by product (to sell from a chosen batch).
   const batchesByProduct = useMemo(() => {
     const m = {};
-    (data?.batches ?? []).forEach((b) => { (m[b.product_id] ??= []).push(b); });
+    // With several branches only this branch's lots are offered (a lot with no branch recorded is kept),
+    // and no lot shows more than the branch itself holds.
+    (data?.batches ?? []).forEach((b) => {
+      const here = allLocations.find((l) => String(l.id) === String(header.location_id));
+      // A lot with no branch recorded belongs to the main branch.
+      if (isMultiLocation && header.location_id && String(b.location_id || (allLocations.find((l) => l.is_default)?.id ?? '')) !== String(header.location_id) && !(here && !b.location_id && here.is_default)) return;
+      const held = isMultiLocation && header.location_id ? Number(locationStock[header.location_id]?.[b.product_id] ?? 0) : null;
+      if (held !== null && held <= 0) return;
+      (m[b.product_id] ??= []).push(held !== null ? { ...b, remaining_qty: Math.min(Number(b.remaining_qty), held) } : b);
+    });
     return m;
-  }, [data]);
+  }, [data, isMultiLocation, header.location_id, locationStock]);
   const customer = customers.find((c) => c.id === header.customer_id);
   const customerType = customer?.type ?? 'retail';
   // A retail customer always buys at the retail tier — the tier box is locked.

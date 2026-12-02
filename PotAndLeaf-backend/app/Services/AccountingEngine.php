@@ -97,6 +97,19 @@ class AccountingEngine
     /** The branch a posted voucher belongs to: that of the receipt / payment / bill it came from, else the main branch. */
     private function sourceLocation(int|string $companyId, ?string $type, ?string $id): ?string
     {
+        // A refund belongs to the branch of the cancelled bill / returned sale it settles.
+        if ($type === 'customer_refund' && $id) {
+            $refund = \App\Models\CustomerRefund::query()->find($id);
+            $loc = null;
+            if ($refund?->sale_id && \App\Support\BranchScope::tableHasLocation('sales')) {
+                $loc = \App\Models\Sale::query()->whereKey($refund->sale_id)->value('location_id');
+            } elseif ($refund?->sales_return_id && \App\Support\BranchScope::tableHasLocation('sales_returns')) {
+                $loc = \App\Models\SalesReturn::query()->whereKey($refund->sales_return_id)->value('location_id');
+            }
+
+            return $loc ?: \App\Support\BranchScope::defaultFor($companyId);
+        }
+
         $model = match ($type) {
             'customer_receipt' => \App\Models\CustomerReceipt::class,
             'supplier_payment' => \App\Models\SupplierPayment::class,

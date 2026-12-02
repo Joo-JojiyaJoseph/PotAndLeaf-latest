@@ -80,7 +80,7 @@ it('nets a cancelled sale\'s commission to zero instead of deducting it twice', 
     $product = $this->createProduct(['current_stock' => 10, 'gst_rate' => 0]);
 
     $sale = fixSale($this, [['product_id' => $product->id, 'qty' => 2, 'rate' => 1000, 'gst_rate' => 0]]);
-    app(CancelSale::class)->handle($sale->fresh(), $this->user->id);
+    app(CancelSale::class)->handle($sale->fresh(), $this->user->id, 'refund');
 
     $month = app(CommissionService::class)->compute($this->company->id, $this->user->id, now()->format('Y-m'));
     $range = app(CommissionService::class)->rangeSummary($this->company->id, $this->user->id, now()->startOfMonth()->toDateString(), now()->toDateString());
@@ -102,7 +102,7 @@ it('reverses only the remainder when a partly returned sale is cancelled', funct
         'items' => [['sale_item_id' => $sale->items->first()->id, 'qty' => 1]],
     ], $this->user->id);
     app(ConfirmSalesReturn::class)->handle($return, $this->user->id);
-    app(CancelSale::class)->handle($sale->fresh(), $this->user->id);
+    app(CancelSale::class)->handle($sale->fresh(), $this->user->id, 'refund');
 
     $all = CommissionTransaction::forCompany($this->company->id)->counted()->sum('amount');
     expect(round((float) $all, 2))->toBe(0.0)
@@ -167,7 +167,7 @@ it('uses up a booking advance when its sale is confirmed and gives it back on ca
         ->and(CustomerReceipt::where('sale_id', $sale->id)->count())->toBe(1)       // no second cash receipt
         ->and((float) CustomerReceipt::where('sale_id', $sale->id)->sum('amount'))->toBe(400.0);
 
-    app(CancelSale::class)->handle($sale->fresh(), $this->user->id);
+    app(CancelSale::class)->handle($sale->fresh(), $this->user->id, 'refund');
     $customer->refresh();
     expect((float) $customer->advance_balance)->toBe(400.0)
         ->and((float) $customer->outstanding)->toBe(0.0)
@@ -258,7 +258,7 @@ it('puts a cancelled or returned pooled case back into the shared unit pool', fu
     $sale = fixSale($this, [['product_id' => $case->id, 'qty' => 1, 'rate' => 900, 'gst_rate' => 0]], ['customer_id' => $customer->id]);
     expect((float) $unit->fresh()->current_stock)->toBe(96.0)->and((float) $case->fresh()->current_stock)->toBe(4.0);
 
-    app(CancelSale::class)->handle($sale->fresh(), $this->user->id);
+    app(CancelSale::class)->handle($sale->fresh(), $this->user->id, 'refund');
     expect((float) $unit->fresh()->current_stock)->toBe(120.0)->and((float) $case->fresh()->current_stock)->toBe(5.0);
 
     $sale2 = fixSale($this, [['product_id' => $case->id, 'qty' => 2, 'rate' => 900, 'gst_rate' => 0]], ['customer_id' => $customer->id]);

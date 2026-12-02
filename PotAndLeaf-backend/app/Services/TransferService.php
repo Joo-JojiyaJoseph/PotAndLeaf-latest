@@ -570,6 +570,8 @@ class TransferService
                         'out',
                         $dispatchQty,
                     );
+                    // The plants leave the lots of the sending branch (oldest first) ...
+                    $this->inventory->consumeBatchesFifo((string) $item->product_id, $dispatchQty, $transfer->from_location_id);
                     $this->supervisorCommission->accrue(
                         $transfer->company_id,
                         $item->product_id,
@@ -685,6 +687,21 @@ class TransferService
                 'in',
                 $received,
             );
+            // ... and arrive as a lot of the receiving branch, with its own barcode.
+            $product = Product::find($item->product_id);
+            $isMain = $this->locationStock->isMain($transfer->company_id, $transfer->to_location_id);
+            ProductBatch::create([
+                'company_id'    => $transfer->company_id,
+                'product_id'    => $item->product_id,
+                'location_id'   => $isMain ? null : $transfer->to_location_id,
+                'batch_no'      => $transfer->transfer_no.'-'.($product?->sku ?? 'ITEM'),
+                'barcode'       => 'PLT'.$transfer->company_id.'-'.strtoupper(substr(str_replace('-', '', (string) \Illuminate\Support\Str::uuid()), 0, 12)),
+                'qty'           => $received,
+                'remaining_qty' => $received,
+                'cost_price'    => (float) ($product?->cost_price ?? 0),
+                'status'        => 'active',
+                'received_at'   => now(),
+            ]);
         }
 
         if ($rejected > 0) {
@@ -695,6 +712,7 @@ class TransferService
                 'in',
                 $rejected,
             );
+            $this->inventory->restoreBatchesFifo((string) $item->product_id, $rejected, $transfer->from_location_id);
         }
     }
 
@@ -782,6 +800,7 @@ class TransferService
                             'in',
                             $dispatchQty,
                         );
+                        $this->inventory->restoreBatchesFifo((string) $item->product_id, $dispatchQty, $transfer->from_location_id);
                     } else {
                         $product = Product::forCompany($transfer->company_id)->lockForUpdate()->find($item->product_id);
                         if (! $product) {

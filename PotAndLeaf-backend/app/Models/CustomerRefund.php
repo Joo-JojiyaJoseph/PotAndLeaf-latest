@@ -12,7 +12,7 @@ class CustomerRefund extends Model
     use HasUuids;
 
     protected $fillable = [
-        'company_id', 'customer_id', 'sales_return_id', 'refund_no', 'refund_date',
+        'company_id', 'customer_id', 'sales_return_id', 'sale_id', 'refund_no', 'refund_date',
         'amount', 'mode', 'reference', 'notes', 'from_advance', 'created_by',
     ];
 

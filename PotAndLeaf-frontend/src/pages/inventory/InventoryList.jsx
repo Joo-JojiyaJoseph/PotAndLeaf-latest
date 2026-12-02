@@ -41,10 +41,9 @@ function LevelsTab({ onViewLedger, companyParams }) {
     queryFn: () => api.get('/inventory/stock', { params: { ...companyParams, search: debounced, low_only: lowOnly ? 1 : 0, status: stockStatus, page, per_page: 25 } }).then((r) => r.data),
     placeholderData: (prev) => prev,
   });
-  const loc = useLocationFilter();
   const { data: alerts } = useQuery({
-    queryKey: ['inventory', 'alerts', activeCompany?.id, companyParams, loc.locationId],
-    queryFn: () => api.get('/inventory/alerts', { params: { ...companyParams, ...(loc.locationId ? { location_id: loc.locationId } : {}) } }).then((r) => r.data.data),
+    queryKey: ['inventory', 'alerts', activeCompany?.id, companyParams],
+    queryFn: () => api.get('/inventory/alerts', { params: companyParams }).then((r) => r.data.data),
   });
   const rows = data?.data ?? [];
   const alertCount = alerts?.length ?? 0;
@@ -247,6 +246,7 @@ function MovementTab({ companyParams }) {
 
 export default function InventoryList() {
   const { filterCompanyId, companyParams, companyHint, Filter } = useCompanyFilter();
+  const loc = useLocationFilter();
   const { can, companyId, isSuperAdmin } = useAuth();
   const reorderCompanyId = defaultCreateCompanyId({ filterCompanyId, companyId: isSuperAdmin ? '' : companyId });
   const reorderPath = reorderCompanyId && isSuperAdmin ? `/purchase-orders/reorder?company_id=${reorderCompanyId}` : '/purchase-orders/reorder';
