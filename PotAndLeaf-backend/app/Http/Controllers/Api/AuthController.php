@@ -138,8 +138,10 @@ class AuthController extends Controller
             $location = $locationId ? \App\Models\Location::find($locationId, ['id', 'name', 'type']) : null;
             $r['location'] = $location ? ['id' => $location->id, 'name' => $location->name, 'type' => $location->type] : null;
             // Companies with a landscape division get the Landscape menu.
+            // Someone based at one branch gets it only when their own branch is the landscape division.
             $r['has_landscape'] = \Illuminate\Support\Facades\Schema::hasColumn('locations', 'is_landscape')
-                && \App\Models\Location::forCompany($r['id'])->where('is_landscape', true)->where('is_active', true)->exists();
+                && \App\Models\Location::forCompany($r['id'])->where('is_landscape', true)->where('is_active', true)
+                    ->when($locationId, fn ($q) => $q->whereKey($locationId))->exists();
 
             return $r;
         }, $rows);

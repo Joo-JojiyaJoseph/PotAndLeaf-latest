@@ -22,7 +22,7 @@ return new class extends Migration
         // New role: Branch Admin = runs one branch only.
         $role = Role::firstOrCreate(['slug' => 'branch-admin'], ['name' => 'Branch Admin', 'is_system' => false]);
         $perm = Permission::query()->pluck('id', 'name');
-        $prefixes = ['expenses.', 'suppliers.', 'products.', 'purchases.', 'inventory.', 'damage.', 'purchase_returns.', 'sales_returns.', 'stock_verifications.', 'bulk_splits.', 'sales.', 'customers.', 'payments.', 'receipts.', 'accounts.', 'commission.', 'loyalty.', 'whatsapp.', 'transfers.', 'locations.view', 'production.', 'rental.', 'reports.', 'activity.', 'po.', 'advance.', 'backorder.', 'categories.', 'subcategories.', 'brands.', 'units.', 'users.view', 'users.create', 'users.update', 'roles.view'];
+        $prefixes = ['expenses.', 'suppliers.', 'products.', 'purchases.', 'inventory.', 'damage.', 'purchase_returns.', 'sales_returns.', 'stock_verifications.', 'bulk_splits.', 'sales.', 'customers.', 'payments.', 'receipts.', 'accounts.', 'commission.', 'loyalty.', 'whatsapp.', 'transfers.', 'locations.view', 'production.', 'rental.', 'landscape.', 'reports.', 'activity.', 'po.', 'advance.', 'backorder.', 'categories.', 'subcategories.', 'brands.', 'units.', 'users.view', 'users.create', 'users.update', 'roles.view'];
         $ids = $perm->filter(function ($id, $name) use ($prefixes) {
             foreach ($prefixes as $p) {
                 if (str_ends_with($p, '.') ? str_starts_with($name, $p) : $name === $p) {

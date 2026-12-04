@@ -1662,3 +1662,12 @@ Every list (Sales, Purchases, Returns, Orders, Rentals, Receipts, Payments, Prod
 
 
 > **Customer and supplier pages:** in *Purchase history*, a cancelled bill or purchase is shown with a red **Cancelled** tag, struck through, and marked "not counted" in the Payment column, so you can tell it apart from real bills.
+
+
+> **Landscape for branch staff:** marking a branch as a *landscape division* (Branches & Godowns) only turns the feature on. Projects are **not created automatically**: open *Landscape Projects → New project* and choose that branch. Staff based at one branch see the Landscape menu only if **their own branch** is the landscape division and their role has the *Landscape* permissions (Manager and Branch Admin have them; tick them in Roles for any other role). Run migration `2026_12_10_000001_grant_landscape_to_branch_admin` once.
+
+
+> **Who sees a stock transfer:** only the two locations involved (the sending and the receiving branch/godown), the Company Admin and HO. A Branch Admin or other staff of a *different* branch cannot see it in the list or open it. **Editing a user as HO:** the Role and *Works at* choices now come from the company picked in the form, and *Works at* clears if you move the user to another company.
+
+
+> **Who does what on a stock transfer:** **Approve / Reject** (and redirect) — the **Company Admin** (or HO) only. **Dispatch** — the **sending** branch or godown. **Receive** — the **receiving** branch or godown. The Company Admin and HO can do any step. Buttons you may not use are hidden, and the system refuses them if tried.

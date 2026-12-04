@@ -22,6 +22,9 @@ class StockTransferResource extends JsonResource
         $approveCompanyId = $isHo ? $this->company_id : $currentCompanyId;
         // The company that asked for stock never approves its own request.
         $mayApprove = $this->isIntraCompany() ? ($isHo || $isSource) : ($isHo || ($isSource && ! $isDest));
+        $adminLevel = \App\Support\TransferAccess::mayApprove($user, $currentCompanyId);
+        $senderOk = \App\Support\TransferAccess::atSender($user, $this->resource, $currentCompanyId);
+        $receiverOk = \App\Support\TransferAccess::atReceiver($user, $this->resource, $currentCompanyId);
         $ownRequest = $this->status === 'requested' && ! $this->isIntraCompany() && $isDest && ! $isSource;
 
         return [
@@ -75,11 +78,11 @@ class StockTransferResource extends JsonResource
                 'received_barcode' => $i->relationLoaded('receivedBatch') ? $i->receivedBatch?->barcode : null,
             ])->values()),
             'can'             => [
-                'approve'  => $this->status === 'requested' && $mayApprove && $user?->hasPermission('transfers.approve', $approveCompanyId),
-                'reject'   => $this->status === 'requested' && $mayApprove && $user?->hasPermission('transfers.approve', $approveCompanyId),
-                'dispatch' => $this->status === 'draft' && ($isHo || $isSource) && $user?->hasPermission('transfers.dispatch', $this->company_id),
-                'redirect' => $this->status === 'in_transit' && ! $this->isIntraCompany() && ($isHo || $isSource) && $user?->hasPermission('transfers.approve', $approveCompanyId),
-                'receive'  => $this->status === 'in_transit' && ($isHo || $isDest) && $user?->hasPermission('transfers.receive', $isHo ? ($this->to_company_id ?? $this->company_id) : $currentCompanyId),
+                'approve'  => $this->status === 'requested' && $mayApprove && $adminLevel && $user?->hasPermission('transfers.approve', $approveCompanyId),
+                'reject'   => $this->status === 'requested' && $mayApprove && $adminLevel && $user?->hasPermission('transfers.approve', $approveCompanyId),
+                'dispatch' => $this->status === 'draft' && ($isHo || $isSource) && $senderOk && $user?->hasPermission('transfers.dispatch', $this->company_id),
+                'redirect' => $this->status === 'in_transit' && ! $this->isIntraCompany() && ($isHo || $isSource) && $adminLevel && $user?->hasPermission('transfers.approve', $approveCompanyId),
+                'receive'  => $this->status === 'in_transit' && ($isHo || $isDest) && $receiverOk && $user?->hasPermission('transfers.receive', $isHo ? ($this->to_company_id ?? $this->company_id) : $currentCompanyId),
                 'cancel'   => in_array($this->status, ['draft', 'in_transit', 'requested'], true) && ($isHo || $isSource || $ownRequest)
                     && $user?->hasPermission('transfers.delete', $ownRequest ? $currentCompanyId : ($isHo ? $this->company_id : $currentCompanyId)),
                 'change_source' => $this->status === 'requested' && ($this->isIntraCompany() ? ($isHo || $isSource) : $isHo),

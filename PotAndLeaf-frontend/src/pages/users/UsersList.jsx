@@ -47,9 +47,11 @@ export default function UsersList() {
     queryFn: () => api.get('/users', { params: { ...companyParams, ...loc.params, status: statusFilter, page, per_page: perPage } }).then((r) => r.data),
     enabled: Boolean(activeCompany),
   });
+  // Roles and branches shown in the form are those of the company picked in the form (HO can pick any).
+  const formDataCompanyId = isSuperAdmin && editing ? (isCreate ? targetCompanyId : editCompanyId) : null;
   const { data: formData } = useQuery({
-    queryKey: ['users-form-data', targetCompanyId || activeCompany?.id],
-    queryFn: () => api.get('/users/form-data', targetCompanyId ? withCompany(targetCompanyId) : { params: companyParams }).then((r) => r.data.data),
+    queryKey: ['users-form-data', formDataCompanyId || activeCompany?.id],
+    queryFn: () => api.get('/users/form-data', formDataCompanyId ? withCompany(formDataCompanyId) : { params: companyParams }).then((r) => r.data.data),
     enabled: Boolean(activeCompany) && (Boolean(editing?.id) || !isSuperAdmin || companyReady),
   });
 
@@ -140,6 +142,12 @@ export default function UsersList() {
   const rows = data?.data ?? [];
   const roles = formData?.roles ?? [];
   const locations = formData?.locations ?? [];
+  // Moved to another company: a branch of the old company no longer applies.
+  useEffect(() => {
+    if (formData && form.location_id && !locations.some((l) => String(l.id) === String(form.location_id))) {
+      setForm((f) => ({ ...f, location_id: '' }));
+    }
+  }, [formData]); // eslint-disable-line react-hooks/exhaustive-deps
   // An Administrator works across the whole company (acts as head office there); everyone else is based at one branch or godown.
   const pickedRole = roles.find((r) => String(r.id) === String(form.role_id));
   const isAdminRole = pickedRole?.slug === 'administrator';

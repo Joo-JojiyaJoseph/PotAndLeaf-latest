@@ -454,3 +454,68 @@ it('only HO can make someone HO', function () {
     $this->postJson('/api/users', ['name' => 'H', 'email' => 'h2@t.test', 'password' => 'password1', 'role_id' => $roleId, 'is_ho' => true], as_($this, $ho))->assertCreated();
     expect((bool) User::where('email', 'h2@t.test')->value('is_super_admin'))->toBeTrue();
 });
+
+it('company admin can add branches and godowns; branch admin cannot', function () {
+    $r = $this->postJson('/api/locations', ['name' => 'Thrissur Shop', 'type' => 'shop'], as_($this, $this->admin))->assertCreated();
+    $this->postJson('/api/locations', ['name' => 'Thrissur Godown', 'type' => 'godown'], as_($this, $this->admin))->assertCreated();
+    $this->putJson('/api/locations/'.$r->json('data.id'), ['name' => 'Thrissur Main Shop', 'type' => 'shop'], as_($this, $this->admin))->assertOk();
+    $ba = tierUser($this, 'branch-admin', 'ba2@t.test', $this->calicut->id);
+    Role::where('slug', 'branch-admin')->first()->permissions()->sync(Permission::whereIn('name', ['locations.view', 'sales.view'])->pluck('id'));
+    app('auth')->forgetGuards();
+    $this->postJson('/api/locations', ['name' => 'Nope', 'type' => 'shop'], as_($this, $ba))->assertForbidden();
+});
+
+it('landscape menu shows for a branch user only when their own branch is the landscape division', function () {
+    $this->calicut->update(['is_landscape' => false]);
+    $this->main->update(['is_landscape' => true]);
+    $flag = fn ($u) => collect($this->getJson('/api/me', as_($this, $u))->assertOk()->json('data.companies') ?? $this->getJson('/api/me', as_($this, $u))->json('companies'))->first()['has_landscape'] ?? null;
+    expect($flag($this->mgr))->toBeFalse();
+    app('auth')->forgetGuards();
+    expect($flag($this->admin))->toBeTrue();
+    $this->calicut->update(['is_landscape' => true]);
+    app('auth')->forgetGuards();
+    expect($flag($this->mgr))->toBeTrue();
+});
+
+it('a stock transfer is visible only to its two branches, the company admin and HO', function () {
+    $other = \App\Models\Location::create(['company_id' => $this->company->id, 'name' => 'Kochi', 'code' => 'KOC', 'type' => 'shop', 'is_active' => true]);
+    $c = $this->postJson('/api/transfers', ['transfer_type' => 'intra_company', 'from_location_id' => $this->main->id, 'to_location_id' => $this->calicut->id,
+        'transfer_date' => now()->toDateString(), 'items' => [['product_id' => $this->p->id, 'qty' => 2]]], as_($this, $this->admin))->assertCreated();
+    $id = $c->json('data.id');
+
+    $kochi = tierUser($this, 'branch-admin', 'k@t.test', $other->id);
+    $calicutAdmin = tierUser($this, 'branch-admin', 'c@t.test', $this->calicut->id);
+
+    app('auth')->forgetGuards();
+    expect($this->getJson('/api/transfers', as_($this, $kochi))->assertOk()->json('data'))->toHaveCount(0);
+    app('auth')->forgetGuards();
+    $this->getJson("/api/transfers/{$id}", as_($this, $kochi))->assertNotFound();
+    app('auth')->forgetGuards();
+    expect($this->getJson('/api/transfers', as_($this, $calicutAdmin))->json('data'))->toHaveCount(1);
+    app('auth')->forgetGuards();
+    $this->getJson("/api/transfers/{$id}", as_($this, $calicutAdmin))->assertOk();
+    app('auth')->forgetGuards();
+    expect($this->getJson('/api/transfers', as_($this, $this->admin))->json('data'))->toHaveCount(1);
+});
+
+it('approve is for the company admin, dispatch for the sender, receive for the receiver', function () {
+    $c = $this->postJson('/api/transfers', ['transfer_type' => 'intra_company', 'from_location_id' => $this->main->id, 'to_location_id' => $this->calicut->id,
+        'transfer_date' => now()->toDateString(), 'items' => [['product_id' => $this->p->id, 'qty' => 2]]], as_($this, $this->admin))->assertCreated();
+    $id = $c->json('data.id');
+    $mainAdmin = tierUser($this, 'branch-admin', 'mainadm@t.test', $this->main->id);
+    $calAdmin = tierUser($this, 'branch-admin', 'caladm@t.test', $this->calicut->id);
+
+    app('auth')->forgetGuards();
+    $this->postJson("/api/transfers/{$id}/dispatch", [], as_($this, $calAdmin))->assertForbidden();   // receiver cannot dispatch
+    app('auth')->forgetGuards();
+    $this->postJson("/api/transfers/{$id}/approve", [], as_($this, $mainAdmin))->assertForbidden();    // a branch admin never approves
+    app('auth')->forgetGuards();
+    $this->postJson("/api/transfers/{$id}/dispatch", [], as_($this, $mainAdmin))->assertOk();          // sender dispatches
+    app('auth')->forgetGuards();
+    $this->postJson("/api/transfers/{$id}/receive", ['receipts' => []], as_($this, $mainAdmin))->assertForbidden(); // sender cannot receive
+    app('auth')->forgetGuards();
+    $show = $this->getJson("/api/transfers/{$id}", as_($this, $calAdmin))->assertOk();
+    expect($show->json('data.can.receive'))->toBeTrue()->and($show->json('data.can.dispatch'))->toBeFalse();
+    app('auth')->forgetGuards();
+    $this->postJson("/api/transfers/{$id}/receive", ['receipts' => []], as_($this, $calAdmin))->assertOk();
+});

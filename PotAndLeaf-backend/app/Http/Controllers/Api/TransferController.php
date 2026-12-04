@@ -26,7 +26,7 @@ class TransferController extends Controller
     {
         $this->allow($request, 'transfers.view');
         $filters = $request->only(['search', 'status', 'per_page', 'from', 'to']);
-        // A godown user sees only the transfers into or out of their own godown.
+        // Someone based at a branch or godown sees only the transfers into or out of their own location.
         if ($mine = $this->godownLocationId($request)) {
             $filters['location_id'] = $mine;
         }
@@ -129,6 +129,7 @@ class TransferController extends Controller
     /** Locations that have the requested products, so the approver can choose who sends. */
     public function sources(Request $request, StockTransfer $stockTransfer): JsonResponse
     {
+        $this->godownScope($request, $stockTransfer);
         $this->allow($request, 'transfers.approve');
         $this->canApprove($request, $stockTransfer);
 
@@ -156,6 +157,8 @@ class TransferController extends Controller
 
     public function approve(ApproveTransferRequest $request, StockTransfer $stockTransfer): JsonResponse
     {
+        $this->adminOnly($request);
+        $this->godownScope($request, $stockTransfer);
         $this->canApprove($request, $stockTransfer);
         $from = $request->input('from_location_id');
 
@@ -174,6 +177,8 @@ class TransferController extends Controller
 
     public function reject(Request $request, StockTransfer $stockTransfer): JsonResponse
     {
+        $this->adminOnly($request);
+        $this->godownScope($request, $stockTransfer);
         $this->allow($request, 'transfers.approve');
         $this->canApprove($request, $stockTransfer);
         $reason = $request->input('reason');
@@ -183,6 +188,7 @@ class TransferController extends Controller
 
     public function redirect(Request $request, StockTransfer $stockTransfer): JsonResponse
     {
+        $this->adminOnly($request);
         $this->allow($request, 'transfers.approve');
         $this->sameSourceCompany($request, $stockTransfer);
         $newTo = (int) $request->input('to_company_id');
@@ -207,6 +213,7 @@ class TransferController extends Controller
     {
         $this->allow($request, 'transfers.dispatch');
         $this->sameSourceCompany($request, $stockTransfer);
+        abort_unless(\App\Support\TransferAccess::atSender($request->user(), $stockTransfer, $this->company($request)->id), 403, 'Only the sending branch or godown can dispatch this transfer.');
         $this->godownScope($request, $stockTransfer);
 
         return $this->ok(new StockTransferResource($this->transfers->dispatch($stockTransfer, $request->user()->id)), 'Transfer dispatched — stock in transit.');
@@ -216,6 +223,7 @@ class TransferController extends Controller
     {
         $this->sameDestinationCompany($request, $stockTransfer);
         $this->godownScope($request, $stockTransfer);
+        abort_unless(\App\Support\TransferAccess::atReceiver($request->user(), $stockTransfer, $this->company($request)->id), 403, 'Only the receiving branch or godown can receive this transfer.');
 
         $receipts = collect($request->validated()['receipts'] ?? [])->mapWithKeys(fn ($r) => [$r['id'] => $r['received_qty']])->all();
 
@@ -224,6 +232,7 @@ class TransferController extends Controller
 
     public function destroy(Request $request, StockTransfer $stockTransfer): JsonResponse
     {
+        $this->godownScope($request, $stockTransfer);
         $this->allow($request, 'transfers.delete');
         // The company that asked may withdraw its own request before approval.
         $ownRequest = $stockTransfer->status === 'requested' && ! $stockTransfer->isIntraCompany()
@@ -236,16 +245,14 @@ class TransferController extends Controller
         return $this->message('Transfer cancelled.');
     }
 
-    /** The location a godown user works at (null for everyone else). */
+    /** The branch or godown this person is based at (null for HO and Company Admin, who see every transfer). */
     private function godownLocationId(Request $request): ?string
     {
-        $user = $request->user();
-        $companyId = $this->company($request)->id;
-
-        return $user->isGodownUser($companyId) ? $user->locationIdFor($companyId) : null;
+        // Anyone based at one branch or godown (a Branch Admin, a manager, godown staff...).
+        return \App\Support\BranchScope::id();
     }
 
-    /** A godown user can only open transfers into or out of their own godown. */
+    /** A branch or godown person can only open transfers into or out of their own location. */
     private function godownScope(Request $request, StockTransfer $transfer): void
     {
         $mine = $this->godownLocationId($request);
@@ -253,7 +260,7 @@ class TransferController extends Controller
             abort_unless(
                 (string) $transfer->from_location_id === $mine || (string) $transfer->to_location_id === $mine,
                 404,
-                'This transfer is not for your godown.',
+                'This transfer is not for your branch.',
             );
         }
     }
@@ -300,6 +307,11 @@ class TransferController extends Controller
      * Approving: the admin, or the company that will GIVE the stock. The company
      * that asked cannot approve its own request.
      */
+    private function adminOnly(Request $request): void
+    {
+        abort_unless(\App\Support\TransferAccess::mayApprove($request->user(), $this->company($request)->id), 403, 'Only the Company Admin or HO can approve or reject a transfer.');
+    }
+
     private function canApprove(Request $request, StockTransfer $transfer): void
     {
         if ($request->user()->is_super_admin) {
