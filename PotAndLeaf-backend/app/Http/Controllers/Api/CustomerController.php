@@ -48,6 +48,7 @@ class CustomerController extends Controller
 
         $rows = Customer::query()
             ->where('company_id', $company->id)
+            ->atBranch()
             ->where('status', 'active')
             ->when(filled($request->query('search')), fn ($q) => $q->where(fn ($w) => $w
                 ->where('name', 'like', '%'.trim($request->query('search')).'%')
@@ -74,6 +75,7 @@ class CustomerController extends Controller
     {
         $this->allow($request, 'customers.view');
         $this->assertRecordCompany($request, $customer);
+        $this->assertRecordBranch($customer);
         abort_if($request->user()->seesOnlyOwn('customers', $customer->company_id) && (int) $customer->created_by !== (int) $request->user()->id, 403, 'You can only see the customers you added.');
 
         return $this->ok(new CustomerResource($customer));
@@ -82,6 +84,7 @@ class CustomerController extends Controller
     public function update(UpdateCustomerRequest $request, Customer $customer): JsonResponse
     {
         $this->assertRecordCompany($request, $customer, writable: true);
+        $this->assertRecordBranch($customer);
 
         return $this->ok(new CustomerResource($this->customers->update($customer, $request->validated())), 'Customer updated.');
     }
@@ -90,6 +93,7 @@ class CustomerController extends Controller
     {
         $this->allow($request, 'customers.delete');
         $this->assertRecordCompany($request, $customer, writable: true);
+        $this->assertRecordBranch($customer);
         \App\Support\Deletion\InUseGuard::assertUnused('customer "'.$customer->name.'"', 'customers', (string) $customer->id, fn ($c) => $c === 'customer_id');
         $this->customers->delete($customer);
 
@@ -100,6 +104,7 @@ class CustomerController extends Controller
     {
         $this->allow($request, 'customers.view');
         $this->assertRecordCompany($request, $customer);
+        $this->assertRecordBranch($customer);
         abort_if($request->user()->seesOnlyOwn('customers', $customer->company_id) && (int) $customer->created_by !== (int) $request->user()->id, 403, 'You can only see the customers you added.');
 
         $perPage = min(100, max(1, (int) $request->input('per_page', 15)));
@@ -153,6 +158,7 @@ class CustomerController extends Controller
         $company = $this->company($request);
         abort_unless($request->user()->hasPermission('customers.update', $company->id), 403);
         $this->assertRecordCompany($request, $customer, writable: true);
+        $this->assertRecordBranch($customer);
         $data = $request->validate(['status' => ['required', 'in:active,inactive']]);
         $customer->update(['status' => $data['status']]);
 

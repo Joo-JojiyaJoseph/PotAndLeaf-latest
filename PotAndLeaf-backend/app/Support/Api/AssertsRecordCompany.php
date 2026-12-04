@@ -41,4 +41,13 @@ trait AssertsRecordCompany
 
         abort(404);
     }
+
+    /** A person based at one branch cannot open another branch's customer or supplier. */
+    protected function assertRecordBranch(object $record): void
+    {
+        $mine = \App\Support\BranchScope::id();
+        if ($mine && filled($record->location_id ?? null)) {
+            abort_unless((string) $record->location_id === (string) $mine, 404);
+        }
+    }
 }

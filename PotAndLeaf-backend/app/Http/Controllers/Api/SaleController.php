@@ -43,7 +43,7 @@ class SaleController extends Controller
         $company = $this->company($request);
         $this->allow($request, 'sales.create');
 
-        $customers = Customer::forCompany($company->id)->where('status', 'active')
+        $customers = Customer::forCompany($company->id)->atBranch()->where('status', 'active')
             ->when($request->user()->seesOnlyOwn('customers', $company->id), fn ($q) => $q->where('created_by', $request->user()->id))
             ->orderBy('name')
             ->get(['id', 'name', 'type', 'loyalty_points'])

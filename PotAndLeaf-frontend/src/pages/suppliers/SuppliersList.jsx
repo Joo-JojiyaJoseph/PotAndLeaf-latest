@@ -13,6 +13,8 @@ import api, { withCompany } from '../../lib/api';
 import { defaultCreateCompanyId } from '../../lib/recordCompany';
 import { useAuth } from '../../context/AuthContext';
 import useCompanyFilter from '../../hooks/useCompanyFilter';
+import LocationFilter, { useLocationFilter } from '../../components/LocationFilter';
+import BranchField from '../../components/BranchField';
 import useSubmitLock from '../../hooks/useSubmitLock';
 import { fieldError } from '../../lib/formErrors';
 import { Badge, Button, Card, Field, Input, Modal, Spinner, Select } from '../../components/ui';
@@ -33,6 +35,7 @@ const STATUS = [
 // Old blocked suppliers still show it until they are changed.
 
 const EMPTY = {
+  location_id: '',
   supplier_code: '',
   name: '',
   email: '',
@@ -66,6 +69,7 @@ export default function SuppliersList() {
   const { filterCompanyId, companyParams, companyHint, Filter } = useCompanyFilter();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const loc = useLocationFilter();
   const toast = useToast();
   const confirm = useConfirm();
 
@@ -87,10 +91,10 @@ export default function SuppliersList() {
   }, [search]);
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['suppliers', activeCompany?.id, filterCompanyId, debounced, page, perPage],
+    queryKey: ['suppliers', activeCompany?.id, filterCompanyId, loc.locationId, debounced, page, perPage],
     queryFn: () =>
       api
-        .get('/suppliers', { params: { ...companyParams, search: debounced, page, per_page: perPage } })
+        .get('/suppliers', { params: { ...companyParams, ...loc.params, search: debounced, page, per_page: perPage } })
         .then((r) => r.data),
     enabled: Boolean(activeCompany),
     keepPreviousData: true,
@@ -204,6 +208,7 @@ export default function SuppliersList() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
             <Filter />
+          <LocationFilter value={loc.locationId} onChange={loc.setLocationId} companyParams={companyParams} />
           <ImportExportButtons entity="suppliers" title="Import suppliers from a spreadsheet" columns={SUPPLIER_COLUMNS} exportColumns={supplierExport}
             exportParams={{ ...companyParams, search: debounced || undefined }}
             canImport={can('suppliers.create')} onDone={() => queryClient.invalidateQueries({ queryKey: ['suppliers'] })} />
@@ -255,7 +260,7 @@ export default function SuppliersList() {
                   <button onClick={() => navigate(supplierDetailPath(s))} className="block truncate text-left font-semibold text-ink hover:text-leaf">
                     {s.name}
                   </button>
-                  <p className="tnum text-xs text-muted">{s.supplier_code}</p>
+                  <p className="tnum text-xs text-muted">{s.supplier_code}{s.location ? ` · ${s.location}` : ''}</p>
                   <p className="mt-0.5 truncate text-xs text-muted">{s.phone || 'No phone'}</p>
                 </div>
               </div>
@@ -338,6 +343,7 @@ export default function SuppliersList() {
               <div className="sm:col-span-2">
                 <Field label="Photo"><ImageUpload value={form.photo} onChange={(url) => setForm((f) => ({ ...f, photo: url }))} onBusyChange={setUploadBusy} /></Field>
               </div>
+              <BranchField companyId={isSuperAdmin ? (formCompanyId || editing?.company_id) : activeCompany?.id} value={form.location_id} onChange={(v) => setForm((f) => ({ ...f, location_id: v }))} label="Branch" hint="This supplier belongs to this branch; only its staff see them." className="sm:col-span-2" />
               {editing ? (
                 <Field label="Supplier code"><Input value={form.supplier_code} disabled readOnly className="bg-paper text-muted" /></Field>
               ) : (

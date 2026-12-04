@@ -46,6 +46,7 @@ class SupplierController extends Controller
     {
         $this->allow($request, 'suppliers.view');
         $this->assertRecordCompany($request, $supplier);
+        $this->assertRecordBranch($supplier);
 
         return $this->ok(new SupplierResource($supplier));
     }
@@ -53,6 +54,7 @@ class SupplierController extends Controller
     public function update(UpdateSupplierRequest $request, Supplier $supplier): JsonResponse
     {
         $this->assertRecordCompany($request, $supplier, writable: true);
+        $this->assertRecordBranch($supplier);
         $updated = $this->suppliers->update($supplier, $request->validated());
 
         return $this->ok(new SupplierResource($updated), 'Supplier updated.');
@@ -62,6 +64,7 @@ class SupplierController extends Controller
     {
         $this->allow($request, 'suppliers.delete');
         $this->assertRecordCompany($request, $supplier, writable: true);
+        $this->assertRecordBranch($supplier);
         \App\Support\Deletion\InUseGuard::assertUnused('supplier "'.$supplier->name.'"', 'suppliers', (string) $supplier->id, fn ($c) => str_ends_with($c, 'supplier_id'), ['product_supplier']);
         $this->suppliers->delete($supplier);
 
@@ -73,6 +76,7 @@ class SupplierController extends Controller
     {
         $this->allow($request, 'suppliers.view');
         $this->assertRecordCompany($request, $supplier);
+        $this->assertRecordBranch($supplier);
 
         return $this->ok(app(\App\Services\SupplierAccountService::class)->account($supplier));
     }
@@ -81,6 +85,7 @@ class SupplierController extends Controller
     {
         $this->allow($request, 'suppliers.view');
         $this->assertRecordCompany($request, $supplier);
+        $this->assertRecordBranch($supplier);
 
         $perPage = min(100, max(1, (int) $request->input('per_page', 15)));
         $paginated = \App\Models\Purchase::forCompany($supplier->company_id)
@@ -104,6 +109,7 @@ class SupplierController extends Controller
         $company = $request->attributes->get('company');
         abort_unless($request->user()->hasPermission('suppliers.update', $company->id), 403);
         $this->assertRecordCompany($request, $supplier, writable: true);
+        $this->assertRecordBranch($supplier);
         $data = $request->validate(['status' => ['required', 'in:active,inactive']]);
         $supplier->update(['status' => $data['status']]);
 

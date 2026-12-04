@@ -37,6 +37,7 @@ class SupplierPaymentController extends Controller
 
         $suppliers = Supplier::query()
             ->when($companyId !== null, fn ($q) => $q->forCompany($companyId))
+            ->atBranch()
             ->orderBy('name')
             ->get(['id', 'name', 'outstanding', 'opening_balance', 'advance_balance', 'company_id'])
             ->map(fn ($s) => [

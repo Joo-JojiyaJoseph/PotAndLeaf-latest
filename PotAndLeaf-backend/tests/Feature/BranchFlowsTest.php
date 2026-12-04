@@ -519,3 +519,33 @@ it('approve is for the company admin, dispatch for the sender, receive for the r
     app('auth')->forgetGuards();
     $this->postJson("/api/transfers/{$id}/receive", ['receipts' => []], as_($this, $calAdmin))->assertOk();
 });
+
+it('each branch sees only its own customers and suppliers; the company admin sees all with a branch filter', function () {
+    $mkCust = fn ($name, $loc) => \App\Models\Customer::create(['company_id' => $this->company->id, 'name' => $name, 'type' => 'retail', 'status' => 'active', 'location_id' => $loc, 'customer_code' => 'C-'.$name]);
+    $mkSup = fn ($name, $loc) => \App\Models\Supplier::create(['company_id' => $this->company->id, 'name' => $name, 'status' => 'active', 'location_id' => $loc, 'supplier_code' => 'S-'.$name]);
+    $cm = $mkCust('MainCust', $this->main->id); $cc = $mkCust('CalCust', $this->calicut->id);
+    $sm = $mkSup('MainSup', $this->main->id);   $sc = $mkSup('CalSup', $this->calicut->id);
+    $names = fn ($r) => collect($r->assertOk()->json('data'))->pluck('name')->sort()->values()->all();
+
+    // Calicut manager: only Calicut
+    expect($names($this->getJson('/api/customers', as_($this, $this->mgr))))->toBe(['CalCust']);
+    app('auth')->forgetGuards();
+    expect($names($this->getJson('/api/suppliers', as_($this, $this->mgr))))->toBe(['CalSup']);
+    app('auth')->forgetGuards();
+    $this->getJson('/api/customers/'.$cm->id, as_($this, $this->mgr))->assertNotFound();
+    app('auth')->forgetGuards();
+    $this->getJson('/api/suppliers/'.$sm->id, as_($this, $this->mgr))->assertNotFound();
+
+    // a customer made by the Calicut manager lands at Calicut
+    app('auth')->forgetGuards();
+    $r = $this->postJson('/api/customers', ['name' => 'NewCal', 'type' => 'retail', 'status' => 'active', 'phone' => '9999999999'], as_($this, $this->mgr))->assertCreated();
+    expect($r->json('data.location_id'))->toBe((string) $this->calicut->id);
+
+    // company admin: everyone, or one branch
+    app('auth')->forgetGuards();
+    expect($names($this->getJson('/api/customers', as_($this, $this->admin))))->toContain('CalCust', 'MainCust', 'NewCal');
+    app('auth')->forgetGuards();
+    expect($names($this->getJson('/api/customers?location_id='.$this->main->id, as_($this, $this->admin))))->toContain('MainCust')->not->toContain('CalCust');
+    app('auth')->forgetGuards();
+    expect($names($this->getJson('/api/suppliers?location_id='.$this->calicut->id, as_($this, $this->admin))))->toBe(['CalSup']);
+});

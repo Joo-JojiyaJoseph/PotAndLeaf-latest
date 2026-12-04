@@ -19,6 +19,8 @@ class CustomerResource extends JsonResource
         return [
             'id'              => $this->id,
             'company_id'      => $companyId,
+            'location_id'     => $this->location_id,
+            'location'        => $this->relationLoaded('location') ? $this->location?->name : null,
             'customer_code'   => $this->customer_code,
             'name'            => $this->name,
             'photo'           => $this->mediaUrl($this->photo),

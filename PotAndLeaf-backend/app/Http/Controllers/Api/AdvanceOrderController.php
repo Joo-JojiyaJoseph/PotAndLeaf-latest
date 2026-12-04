@@ -34,7 +34,7 @@ class AdvanceOrderController extends Controller
         $company = $this->company($request);
         $this->allow($request, 'advance.create');
 
-        $customers = Customer::forCompany($company->id)->where('status', 'active')->orderBy('name')
+        $customers = Customer::forCompany($company->id)->atBranch()->where('status', 'active')->orderBy('name')
             ->get(['id', 'name'])->map(fn ($c) => ['id' => $c->id, 'name' => $c->name]);
         $products = Product::forCompany($company->id)->where('status', 'active')->orderBy('name')
             ->get(['id', 'sku', 'name', 'retail_price', 'gst_rate', 'images'])

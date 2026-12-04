@@ -1671,3 +1671,6 @@ Every list (Sales, Purchases, Returns, Orders, Rentals, Receipts, Payments, Prod
 
 
 > **Who does what on a stock transfer:** **Approve / Reject** (and redirect) — the **Company Admin** (or HO) only. **Dispatch** — the **sending** branch or godown. **Receive** — the **receiving** branch or godown. The Company Admin and HO can do any step. Buttons you may not use are hidden, and the system refuses them if tried.
+
+
+> **Customers and suppliers are branch-wise.** Each customer and supplier belongs to one branch (chosen in the *Branch* box when you add them; staff of a branch get their own branch automatically). Staff of a branch see **only their own branch's** customers and suppliers, including in the pickers on bills, receipts and payments. **Company Admin** and **HO** see everyone and can narrow the list with the **branch filter** at the top. Existing customers and suppliers were placed at the branch of their first bill (or the main branch if they had none). Run migration `2026_12_11_000001_customers_suppliers_per_branch` once. Note: names must still be unique across the whole company.

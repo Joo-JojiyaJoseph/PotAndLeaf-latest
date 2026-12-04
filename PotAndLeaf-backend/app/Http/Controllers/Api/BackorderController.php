@@ -40,7 +40,7 @@ class BackorderController extends Controller
         $company = $this->company($request);
         $this->allow($request, 'backorder.create');
 
-        $customers = Customer::forCompany($company->id)->where('status', 'active')->orderBy('name')
+        $customers = Customer::forCompany($company->id)->atBranch()->where('status', 'active')->orderBy('name')
             ->get(['id', 'name', 'type'])
             ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'type' => $c->type?->value]);
 

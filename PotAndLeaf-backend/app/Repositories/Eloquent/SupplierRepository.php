@@ -22,6 +22,8 @@ class SupplierRepository implements SupplierRepositoryInterface
 
         return Supplier::query()
             ->when($companyId !== null, fn ($q) => $q->forCompany($companyId))
+            ->atBranch()
+            ->with('location:id,name')
             ->search($filters['search'] ?? null)
             ->when(
                 filled($filters['status'] ?? null),

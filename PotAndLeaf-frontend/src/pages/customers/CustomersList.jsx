@@ -18,8 +18,10 @@ import Pagination from '../../components/Pagination';
 import ImportExportButtons from '../../components/ImportExportButtons';
 import { CUSTOMER_COLUMNS, customerExport } from '../../lib/importColumns';
 import StatusToggle from '../../components/StatusToggle';
+import LocationFilter, { useLocationFilter } from '../../components/LocationFilter';
+import BranchField from '../../components/BranchField';
 
-const empty = { customer_code: '', name: '', type: 'retail', phone: '', whatsapp: '', email: '', gst_number: '', city: '', state: '', pincode: '', credit_days: '', credit_limit: '', opening_balance: '', address_line1: '', notes: '', status: 'active', photo: null };
+const empty = { location_id: '', customer_code: '', name: '', type: 'retail', phone: '', whatsapp: '', email: '', gst_number: '', city: '', state: '', pincode: '', credit_days: '', credit_limit: '', opening_balance: '', address_line1: '', notes: '', status: 'active', photo: null };
 const selectCls = 'h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm focus:outline-none focus:ring-2 focus:ring-leaf/25';
 const typeTone = { retail: 'info', wholesale: 'active', dealer: 'pending' };
 const TYPES = [{ v: '', l: 'All types' }, { v: 'retail', l: 'Retail' }, { v: 'wholesale', l: 'Wholesale' }, { v: 'dealer', l: 'Dealer' }];
@@ -43,6 +45,8 @@ export default function CustomersList() {
     const t = setTimeout(() => { setPage(1); setDebounced(search.trim()); }, 300);
     return () => clearTimeout(t);
   }, [search]);
+  const loc = useLocationFilter();
+  useEffect(() => { setPage(1); }, [loc.locationId]);
   const [type, setType] = useState('');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25); // rows per page, chosen under the list
@@ -53,8 +57,8 @@ export default function CustomersList() {
   const [formCompanyId, setFormCompanyId] = useState('');
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['customers', activeCompany?.id, filterCompanyId, debounced, type, page, perPage],
-    queryFn: () => api.get('/customers', { params: { ...companyParams, search: debounced, type, page, per_page: perPage } }).then((r) => r.data),
+    queryKey: ['customers', activeCompany?.id, filterCompanyId, loc.locationId, debounced, type, page, perPage],
+    queryFn: () => api.get('/customers', { params: { ...companyParams, ...loc.params, search: debounced, type, page, per_page: perPage } }).then((r) => r.data),
     enabled: Boolean(activeCompany),
     keepPreviousData: true,
   });
@@ -117,8 +121,9 @@ export default function CustomersList() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
             <Filter />
+          <LocationFilter value={loc.locationId} onChange={loc.setLocationId} companyParams={companyParams} />
           <ImportExportButtons entity="customers" title="Import customers from a spreadsheet" columns={CUSTOMER_COLUMNS} exportColumns={customerExport}
-            exportParams={{ ...companyParams, search: debounced || undefined, type: type || undefined }}
+            exportParams={{ ...companyParams, ...loc.params, search: debounced || undefined, type: type || undefined }}
             canImport={can('customers.create')} onDone={() => queryClient.invalidateQueries({ queryKey: ['customers'] })} />
           {can('customers.create') && <Button size="sm" onClick={openNew}><PlusIcon className="size-4" /> New customer</Button>}
         </div>
@@ -151,7 +156,7 @@ export default function CustomersList() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{c.name}</p>
-                      <p className="tnum text-xs text-muted">{c.customer_code}</p>
+                      <p className="tnum text-xs text-muted">{c.customer_code}{c.location ? ` · ${c.location}` : ''}</p>
                       <Badge tone={typeTone[c.type] ?? 'default'}>{c.type}</Badge>
                     </div>
                   </div>
@@ -226,6 +231,7 @@ export default function CustomersList() {
               <div className="sm:col-span-2">
                 <Field label="Photo"><ImageUpload value={form.photo} onChange={(url) => setForm((f) => ({ ...f, photo: url }))} /></Field>
               </div>
+              <BranchField companyId={isSuperAdmin ? (formCompanyId || editing?.company_id) : activeCompany?.id} value={form.location_id} onChange={(v) => setForm((f) => ({ ...f, location_id: v }))} label="Branch" hint="This customer belongs to this branch; only its staff see them." className="sm:col-span-2" />
               <Field label="Name" required error={err('name')}><Input value={form.name} onChange={set('name')} /></Field>
               <Field label="Type" required error={err('type')}>
                 <Select value={form.type} onChange={set('type')} className={selectCls}>

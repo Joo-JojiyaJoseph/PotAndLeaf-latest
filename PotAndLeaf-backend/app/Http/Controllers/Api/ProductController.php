@@ -67,7 +67,7 @@ class ProductController extends Controller
                 ->orderBy('name')
                 ->get(['id', 'name', 'short_name'])
                 ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'short_name' => $u->short_name]),
-            'suppliers'  => Supplier::forCompany($company->id)->where('status', 'active')->orderBy('name')->get(['id', 'name'])
+            'suppliers'  => Supplier::forCompany($company->id)->atBranch()->where('status', 'active')->orderBy('name')->get(['id', 'name'])
                 ->map(fn ($s) => ['id' => $s->id, 'name' => $s->name]),
             'tax_rates'  => [0, 5, 12, 18, 28],
             // Settings → "Default reorder alert qty": used when the reorder level is left blank.

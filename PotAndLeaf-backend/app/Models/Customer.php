@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Customer extends Model
 {
-    use HasAuditColumns, HasFactory, HasUuids;
+    use HasAuditColumns, HasFactory, HasUuids, \App\Models\Concerns\BelongsToBranch, \App\Models\Concerns\AtBranch;
 
     protected $fillable = [
         'company_id', 'customer_code', 'name', 'type', 'email', 'phone', 'whatsapp',

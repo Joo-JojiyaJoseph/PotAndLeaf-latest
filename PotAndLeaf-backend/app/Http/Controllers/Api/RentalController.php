@@ -38,7 +38,7 @@ class RentalController extends Controller
         $company = $this->company($request);
         $this->allow($request, 'rental.create');
 
-        $customers = Customer::forCompany($company->id)->where('status', 'active')->orderBy('name')
+        $customers = Customer::forCompany($company->id)->atBranch()->where('status', 'active')->orderBy('name')
             ->get(['id', 'name', 'phone'])->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'phone' => $c->phone]);
         // Only products ticked "This product can be rented" can go on a rental.
         $products = Product::forCompany($company->id)->where('status', 'active')->where('is_rental', true)->orderBy('name')

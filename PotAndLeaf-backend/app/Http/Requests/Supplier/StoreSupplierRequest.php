@@ -29,6 +29,7 @@ class StoreSupplierRequest extends FormRequest
         $companyId = $this->route('current_company')?->id ?? $this->user()->current_company_id;
 
         return [
+            'location_id' => ['nullable', 'uuid', Rule::exists('locations', 'id')->where('company_id', $this->route('current_company')->id)],
             'supplier_code' => [
                 'nullable', 'string', 'max:50',
                 Rule::unique('suppliers', 'supplier_code')

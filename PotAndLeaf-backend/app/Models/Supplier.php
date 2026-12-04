@@ -13,6 +13,8 @@ class Supplier extends Model
     use HasAuditColumns;
     use HasFactory;
     use HasUuids;
+    use \App\Models\Concerns\BelongsToBranch;
+    use \App\Models\Concerns\AtBranch;
 
     protected $fillable = [
         'company_id',

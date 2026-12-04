@@ -14,6 +14,8 @@ class CustomerRepository implements CustomerRepositoryInterface
 
         return Customer::query()
             ->when($companyId !== null, fn ($q) => $q->forCompany($companyId))
+            ->atBranch()
+            ->with('location:id,name')
             ->when(filled($filters['status'] ?? null), fn ($q) => $q->where('status', $filters['status']))
             ->when(filled($filters['type'] ?? null), fn ($q) => $q->where('type', $filters['type']))
             ->when(filled($filters['created_by'] ?? null), fn ($q) => $q->where('created_by', $filters['created_by']))

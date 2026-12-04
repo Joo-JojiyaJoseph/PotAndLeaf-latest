@@ -38,7 +38,7 @@ class PurchaseOrderController extends Controller
         $company = $this->company($request);
         $this->allow($request, 'po.create');
 
-        $suppliers = Supplier::forCompany($company->id)->where('status', 'active')->orderBy('name')->get(['id', 'name'])
+        $suppliers = Supplier::forCompany($company->id)->atBranch()->where('status', 'active')->orderBy('name')->get(['id', 'name'])
             ->map(fn ($s) => ['id' => $s->id, 'name' => $s->name]);
         $products = Product::forCompany($company->id)->where('status', 'active')->orderBy('name')
             ->get(['id', 'sku', 'name', 'images', 'cost_price', 'gst_rate', 'length_cm', 'width_cm', 'height_cm'])

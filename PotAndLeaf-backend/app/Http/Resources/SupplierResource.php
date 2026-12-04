@@ -20,6 +20,8 @@ class SupplierResource extends JsonResource
         return [
             'id'                => $this->id,
             'company_id'        => $companyId,
+            'location_id'       => $this->location_id,
+            'location'          => $this->relationLoaded('location') ? $this->location?->name : null,
             'supplier_code'     => $this->supplier_code,
             'name'              => $this->name,
             'photo'             => $this->mediaUrl($this->photo),

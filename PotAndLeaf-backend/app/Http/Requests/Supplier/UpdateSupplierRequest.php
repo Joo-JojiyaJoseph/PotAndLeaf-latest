@@ -30,6 +30,7 @@ class UpdateSupplierRequest extends FormRequest
         $supplierId = $this->route('supplier')->id;
 
         return [
+            'location_id' => ['nullable', 'uuid', Rule::exists('locations', 'id')->where('company_id', $companyId)],
             'supplier_code' => [
                 'nullable', 'string', 'max:50',
                 Rule::unique('suppliers', 'supplier_code')

@@ -38,7 +38,7 @@ class PurchaseController extends Controller
         $company = $this->company($request);
         $this->allow($request, 'purchases.create');
 
-        $suppliers = Supplier::query()->forCompany($company->id)
+        $suppliers = Supplier::query()->forCompany($company->id)->atBranch()
             ->where('status', 'active')
             ->orderBy('name')
             ->get(['id', 'name', 'supplier_code', 'state'])

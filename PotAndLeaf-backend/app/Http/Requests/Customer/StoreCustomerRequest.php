@@ -19,6 +19,7 @@ class StoreCustomerRequest extends FormRequest
         $customerId = optional($this->route('customer'))->id;
 
         return [
+            'location_id' => ['nullable', 'uuid', Rule::exists('locations', 'id')->where('company_id', $this->route('current_company')->id)],
             'customer_code'   => ['nullable', 'string', 'max:40',
                 Rule::unique('customers', 'customer_code')->where('company_id', $companyId)->ignore($customerId)],
             'name'            => [
