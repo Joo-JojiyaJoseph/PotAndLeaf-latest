@@ -22,13 +22,20 @@ class LandscapeProjectController extends Controller
     {
         $this->allow($request, 'landscape.view');
         $companyId = $this->company($request)->id;
+        $isHo = (bool) $request->user()->is_super_admin;
+        // HO sees the landscape branches of every company (or of the company picked in the filter).
+        $listCompany = $isHo ? $this->listCompanyId($request) : $companyId;
+        // Customers come from the company of the branch being worked on (HO may pick any).
+        $customerCompany = $isHo && filled($request->query('customer_company_id')) ? $request->query('customer_company_id') : ($listCompany ?? $companyId);
 
         return $this->ok([
-            'divisions' => Location::forCompany($companyId)->where('is_landscape', true)->where('is_active', true)->orderBy('name')->get(['id', 'name'])
-                ->map(fn ($l) => ['id' => $l->id, 'name' => $l->name]),
+            'divisions' => Location::query()->with('company:id,name')
+                ->when($listCompany !== null, fn ($q) => $q->forCompany($listCompany))
+                ->where('is_landscape', true)->where('is_active', true)->orderBy('name')->get()
+                ->map(fn ($l) => ['id' => $l->id, 'name' => $l->name, 'company_id' => $l->company_id, 'company' => $l->company?->name]),
             'services'  => collect(LandscapeProject::SERVICES)->map(fn ($label, $key) => ['value' => $key, 'label' => $label])->values(),
             'statuses'  => LandscapeProject::STATUSES,
-            'customers' => Customer::forCompany($companyId)->orderBy('name')->limit(500)->get(['id', 'name', 'phone'])
+            'customers' => Customer::forCompany($customerCompany)->atBranch()->orderBy('name')->limit(500)->get(['id', 'name', 'phone'])
                 ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'phone' => $c->phone]),
         ]);
     }
@@ -67,6 +74,10 @@ class LandscapeProjectController extends Controller
     {
         $this->allow($request, 'landscape.manage');
         $companyId = $this->company($request)->id;
+        // HO creates the project in the company that owns the chosen landscape branch.
+        if ($request->user()->is_super_admin && filled($request->input('location_id'))) {
+            $companyId = Location::query()->whereKey($request->input('location_id'))->where('is_landscape', true)->value('company_id') ?? $companyId;
+        }
         $data = $this->validated($request, $companyId);
         $project = LandscapeProject::create($data + [
             'company_id' => $companyId,

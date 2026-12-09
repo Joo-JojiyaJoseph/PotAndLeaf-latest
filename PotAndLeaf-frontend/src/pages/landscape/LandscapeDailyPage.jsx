@@ -35,7 +35,7 @@ const STATUSES = ['Site visit', 'Started', 'In progress', 'Finish', 'Service'];
 
 /** The paper "Daily Work Statement — Landscape", on screen. */
 export default function LandscapeDailyPage() {
-  const { can, activeCompany } = useAuth();
+  const { can, activeCompany, isSuperAdmin } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
   const [params] = useSearchParams();
@@ -45,7 +45,7 @@ export default function LandscapeDailyPage() {
   const [form, setForm] = useState(null);
   const [dirty, setDirty] = useState(false);
 
-  const fdQ = useQuery({ queryKey: ['landscape-form', activeCompany?.id], queryFn: () => api.get('/landscape/form-data').then((r) => r.data.data), enabled: Boolean(activeCompany) });
+  const fdQ = useQuery({ queryKey: ['landscape-form', activeCompany?.id, isSuperAdmin], queryFn: () => api.get('/landscape/form-data', { params: isSuperAdmin ? { company_id: 'all' } : {} }).then((r) => r.data.data), enabled: Boolean(activeCompany) });
   const divisions = fdQ.data?.divisions ?? [];
   useEffect(() => { if (!locationId && divisions[0]) setLocationId(divisions[0].id); }, [divisions, locationId]);
 
@@ -124,7 +124,7 @@ export default function LandscapeDailyPage() {
       <Card className="p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-          <Field label="Landscape branch"><Select value={locationId} onChange={(e) => setLocationId(e.target.value)}>{divisions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
+          <Field label="Landscape branch"><Select value={locationId} onChange={(e) => setLocationId(e.target.value)}>{divisions.map((x) => <option key={x.id} value={x.id}>{isSuperAdmin && x.company ? `${x.company} — ${x.name}` : x.name}</option>)}</Select></Field>
           <Field label="Opening cash balance (₹)"><Input type="number" step="0.01" disabled={!canEdit} value={form?.opening_balance ?? ''} onChange={(e) => edit((f) => ({ ...f, opening_balance: e.target.value }))} />
             {d && <span className="mt-1 block text-xs text-muted">{d.previous_date ? `Previous closing (${d.previous_date}): ${formatCurrency(d.opening_from_previous)}` : 'No earlier statement — type the cash in hand.'}</span>}</Field>
         </div>

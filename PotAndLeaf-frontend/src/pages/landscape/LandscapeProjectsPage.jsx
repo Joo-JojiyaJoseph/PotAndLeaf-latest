@@ -30,8 +30,17 @@ export default function LandscapeProjectsPage() {
   const [editingId, setEditingId] = useState(null);
   const [errors, setErrors] = useState({});
 
-  const fdQ = useQuery({ queryKey: ['landscape-form', activeCompany?.id], queryFn: () => api.get('/landscape/form-data').then((r) => r.data.data), enabled: Boolean(activeCompany) });
+  // HO sees the landscape branches of every company; customers come from the chosen branch's company.
+  const [custCo, setCustCo] = useState('');
+  const fdQ = useQuery({
+    queryKey: ['landscape-form', activeCompany?.id, isSuperAdmin, custCo],
+    queryFn: () => api.get('/landscape/form-data', { params: { ...(isSuperAdmin ? { company_id: 'all' } : {}), customer_company_id: custCo || undefined } }).then((r) => r.data.data),
+    enabled: Boolean(activeCompany),
+    keepPreviousData: true,
+  });
   const fd = fdQ.data;
+  const divLabel = (d) => (isSuperAdmin && d.company ? `${d.company} — ${d.name}` : d.name);
+  const coOf = (id) => fd?.divisions?.find((d) => d.id === id)?.company_id ?? '';
   const listQ = useQuery({
     queryKey: ['landscape', activeCompany?.id, companyParams, status, search, page],
     queryFn: () => api.get('/landscape/projects', { params: { ...companyParams, status: status || undefined, search: search || undefined, page } }).then((r) => r.data),
@@ -60,9 +69,9 @@ export default function LandscapeProjectsPage() {
     onError: (e) => toast.error(apiMessage(e, 'Could not delete.')),
   });
 
-  const openNew = () => { setErrors({}); setEditingId(null); setForm({ ...blank(), location_id: fd?.divisions?.[0]?.id ?? '' }); };
+  const openNew = () => { setErrors({}); setEditingId(null); setForm({ ...blank(), location_id: fd?.divisions?.[0]?.id ?? '' }); setCustCo(fd?.divisions?.[0]?.company_id ?? ''); };
   const openEdit = (p) => {
-    setErrors({}); setEditingId(p.id);
+    setErrors({}); setEditingId(p.id); setCustCo(coOf(p.location_id));
     setForm({ ...blank(), ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v ?? ''])) });
   };
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -158,7 +167,7 @@ export default function LandscapeProjectsPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Project title" required error={err('title')} className="sm:col-span-2"><Input value={form.title} onChange={set('title')} placeholder="e.g. Terrace garden — Mr. Nair" /></Field>
             <Field label="Landscape division" required error={err('location_id')}>
-              <Select value={form.location_id} onChange={set('location_id')}>{(fd?.divisions ?? []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>
+              <Select value={form.location_id} onChange={(e) => { set('location_id')(e); setCustCo(coOf(e.target.value)); }}>{(fd?.divisions ?? []).map((d) => <option key={d.id} value={d.id}>{divLabel(d)}</option>)}</Select>
             </Field>
             <Field label="Service" required error={err('service_type')}>
               <Select value={form.service_type} onChange={set('service_type')}>{(fd?.services ?? []).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</Select>

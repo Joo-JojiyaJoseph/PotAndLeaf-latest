@@ -40,3 +40,26 @@ it('lets the super admin see, open and estimate landscaping projects of every co
     fwrite(STDERR, "\n[estimate] ".$e->status().' '.substr($e->getContent(), 0, 160)."\n");
     expect($e->status())->toBeIn([200, 201]);
 });
+
+it('HO gets the landscape branches of every company and can create a project and a daily sheet', function () {
+    $this->seedPermissions();
+    $plain = Company::create(['name' => 'Plain', 'code' => 'PLN', 'is_active' => true]);
+    Location::create(['company_id' => $plain->id, 'name' => 'Plain Main', 'code' => 'PM', 'type' => 'shop', 'is_default' => true, 'is_active' => true]);
+    $land = Company::create(['name' => 'Green', 'code' => 'GRN', 'is_active' => true]);
+    $div = Location::create(['company_id' => $land->id, 'name' => 'Green Landscape', 'code' => 'GL', 'type' => 'shop', 'is_default' => false, 'is_active' => true, 'is_landscape' => true]);
+    $su = User::factory()->create(['email' => 'ho2@t.test', 'is_super_admin' => true, 'is_active' => true]);
+    $h = ['Authorization' => 'Bearer '.$su->createToken('t')->plainTextToken, 'X-Company-Id' => (string) $plain->id, 'Accept' => 'application/json'];
+
+    $fd = $this->getJson('/api/landscape/form-data?company_id=all', $h)->assertOk()->json('data');
+    expect(collect($fd['divisions'])->pluck('name')->all())->toBe(['Green Landscape'])->and($fd['divisions'][0]['company'])->toBe('Green');
+
+    app('auth')->forgetGuards();
+    $p = $this->postJson('/api/landscape/projects', ['title' => 'J', 'location_id' => $div->id, 'service_type' => 'outdoor_landscaping', 'status' => 'enquiry', 'quoted_amount' => 0, 'advance_received' => 0], $h)->assertCreated();
+    expect(\App\Models\LandscapeProject::find($p->json('data.id'))->company_id)->toBe($land->id);
+
+    app('auth')->forgetGuards();
+    $this->putJson('/api/landscape/statements', ['date' => now()->toDateString(), 'location_id' => $div->id, 'opening_balance' => 100, 'sites' => []], $h)->assertOk();
+    app('auth')->forgetGuards();
+    $s = $this->getJson('/api/landscape/statements?date='.now()->toDateString().'&location_id='.$div->id, $h)->assertOk();
+    expect($s->json('data.statement.opening_balance'))->toEqual(100);
+});

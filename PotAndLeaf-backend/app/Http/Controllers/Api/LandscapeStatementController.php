@@ -225,11 +225,19 @@ class LandscapeStatementController extends Controller
 
     private function companyId(Request $request): int|string
     {
+        // HO works on whichever company owns the landscape branch it picked.
+        if ($request->user()->is_super_admin && filled($request->input('location_id'))) {
+            $owner = Location::query()->whereKey($request->input('location_id'))->value('company_id');
+            if ($owner) {
+                return $owner;
+            }
+        }
+
         return $request->attributes->get('company')->id;
     }
 
     private function allow(Request $request, string $permission): void
     {
-        abort_unless($request->user()->hasPermission($permission, $this->companyId($request)), 403);
+        abort_unless($request->user()->is_super_admin || $request->user()->hasPermission($permission, $this->companyId($request)), 403);
     }
 }

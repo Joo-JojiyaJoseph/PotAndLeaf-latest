@@ -1674,3 +1674,6 @@ Every list (Sales, Purchases, Returns, Orders, Rentals, Receipts, Payments, Prod
 
 
 > **Customers and suppliers are branch-wise.** Each customer and supplier belongs to one branch (chosen in the *Branch* box when you add them; staff of a branch get their own branch automatically). Staff of a branch see **only their own branch's** customers and suppliers, including in the pickers on bills, receipts and payments. **Company Admin** and **HO** see everyone and can narrow the list with the **branch filter** at the top. Existing customers and suppliers were placed at the branch of their first bill (or the main branch if they had none). Run migration `2026_12_11_000001_customers_suppliers_per_branch` once. Note: names must still be unique across the whole company.
+
+
+> **HO and Landscape:** HO (super admin) has every permission in every company. In *Landscape Projects* and *Landscape Daily Statement*, HO now sees the landscape branches of **all companies** (shown as *Company — Branch*), even when the company at the top has none. A new project or daily sheet is saved in the company that owns the branch chosen.
