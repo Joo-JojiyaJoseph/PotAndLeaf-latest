@@ -49,6 +49,19 @@ beforeEach(function () {
     $this->supplier = $this->createSupplier(['name' => 'Inventory Supplier', 'status' => 'active']);
 });
 
+/** The company's main branch and a second branch, for transfer tests. */
+function twoBranchesOf(object $test): array
+{
+    $from = \App\Models\Location::forCompany($test->company->id)->where('is_default', true)->first();
+    $to = \App\Models\Location::create(['company_id' => $test->company->id, 'name' => 'Branch Two', 'code' => 'B2', 'type' => 'branch', 'is_default' => false, 'is_active' => true]);
+
+    // Only the Company Admin / HO approves a transfer, so the test user is made HO.
+    $test->user->forceFill(['is_super_admin' => true])->save();
+    app('auth')->forgetGuards();
+
+    return [$from, $to];
+}
+
 function inventoryHeaders(object $test): array
 {
     return $test->apiHeaders();
@@ -284,61 +297,46 @@ describe('Inventory module — API', function () {
         expect($ledger->json('data.0.direction'))->toBe('out');
     })->group('inventory', 'INVENTORY-010');
 
-    it('INVENTORY-011 transfer dispatch decreases source inventory', function () {
-        $sourceProduct = $this->createProduct(['sku' => 'INV-XFER-01', 'current_stock' => 100, 'cost_price' => 20]);
-        ['company' => $dest, 'product' => $destProduct] = createDestCompanyWithProduct($this, $sourceProduct);
+    it('INVENTORY-011 transfer dispatch takes stock off the sending branch', function () {
+        $product = $this->createProduct(['sku' => 'INV-XFER-01', 'current_stock' => 100, 'cost_price' => 20]);
+        [$from, $to] = twoBranchesOf($this);
 
         $transfer = $this->postJson('/api/transfers', [
-            'transfer_type' => 'inter_company',
-            'to_company_id' => $dest->id,
+            'transfer_type' => 'intra_company', 'from_location_id' => $from->id, 'to_location_id' => $to->id,
             'transfer_date' => now()->toDateString(),
-            'items' => [['product_id' => $sourceProduct->id, 'qty' => 20]],
+            'items' => [['product_id' => $product->id, 'qty' => 20]],
         ], inventoryHeaders($this))->assertCreated();
 
-        $transferId = $transfer->json('data.id');
-        $itemId = $transfer->json('data.items.0.id');
+        $id = $transfer->json('data.id');
+        $this->postJson("/api/transfers/{$id}/approve", [], inventoryHeaders($this))->assertOk();
+        $this->postJson("/api/transfers/{$id}/dispatch", [], inventoryHeaders($this))->assertOk();
 
-        $this->postJson("/api/transfers/{$transferId}/approve", [], inventoryHeaders($this))->assertOk();
-        $this->postJson("/api/transfers/{$transferId}/dispatch", [], inventoryHeaders($this))->assertOk();
-
-        expect((float) $sourceProduct->fresh()->current_stock)->toBe(80.0);
-
-        grantDestCompanyAccess($this, $dest);
-
-        $this->postJson("/api/transfers/{$transferId}/receive", [
-            'receipts' => [['id' => $itemId, 'received_qty' => 20]],
-        ], inventoryHeadersForCompany($this, $dest->id))->assertOk();
-
-        expect((float) $destProduct->fresh()->current_stock)->toBe(20.0);
+        // 20 pieces are on the road: the sending branch holds 80, the receiving branch nothing yet.
+        $svc = app(\App\Services\LocationStockService::class);
+        expect($svc->available($from->id, $product->id))->toBe(80.0);
+        expect($svc->available($to->id, $product->id))->toBe(0.0);
     })->group('inventory', 'INVENTORY-011');
 
-    it('INVENTORY-012 transfer receive increases destination inventory', function () {
-        $sourceProduct = $this->createProduct(['sku' => 'INV-XFER-02', 'current_stock' => 50, 'cost_price' => 15]);
-        ['company' => $dest, 'product' => $destProduct] = createDestCompanyWithProduct($this, $sourceProduct);
+    it('INVENTORY-012 transfer receive puts the stock at the receiving branch', function () {
+        $product = $this->createProduct(['sku' => 'INV-XFER-02', 'current_stock' => 50, 'cost_price' => 15]);
+        [$from, $to] = twoBranchesOf($this);
 
         $transfer = $this->postJson('/api/transfers', [
-            'transfer_type' => 'inter_company',
-            'to_company_id' => $dest->id,
+            'transfer_type' => 'intra_company', 'from_location_id' => $from->id, 'to_location_id' => $to->id,
             'transfer_date' => now()->toDateString(),
-            'items' => [['product_id' => $sourceProduct->id, 'qty' => 12]],
+            'items' => [['product_id' => $product->id, 'qty' => 12]],
         ], inventoryHeaders($this))->assertCreated();
 
-        $transferId = $transfer->json('data.id');
+        $id = $transfer->json('data.id');
         $itemId = $transfer->json('data.items.0.id');
+        $this->postJson("/api/transfers/{$id}/approve", [], inventoryHeaders($this))->assertOk();
+        $this->postJson("/api/transfers/{$id}/dispatch", [], inventoryHeaders($this))->assertOk();
+        $this->postJson("/api/transfers/{$id}/receive", ['receipts' => [['id' => $itemId, 'received_qty' => 12]]], inventoryHeaders($this))->assertOk();
 
-        $this->postJson("/api/transfers/{$transferId}/approve", [], inventoryHeaders($this))->assertOk();
-        $this->postJson("/api/transfers/{$transferId}/dispatch", [], inventoryHeaders($this))->assertOk();
-
-        grantDestCompanyAccess($this, $dest);
-
-        $this->postJson("/api/transfers/{$transferId}/receive", [
-            'receipts' => [['id' => $itemId, 'received_qty' => 12]],
-        ], inventoryHeadersForCompany($this, $dest->id))->assertOk();
-
-        expect((float) $destProduct->fresh()->current_stock)->toBe(12.0);
-
-        $destStock = $this->getJson('/api/inventory/stock?search=INV-XFER-02', inventoryHeadersForCompany($this, $dest->id))->assertOk();
-        expect((float) $destStock->json('data.0.current_stock'))->toBe(12.0);
+        $svc = app(\App\Services\LocationStockService::class);
+        expect($svc->available($to->id, $product->id))->toBe(12.0);
+        expect($svc->available($from->id, $product->id))->toBe(38.0);
+        expect((float) $product->fresh()->current_stock)->toBe(50.0);   // the company total does not change
     })->group('inventory', 'INVENTORY-012');
 
     it('INVENTORY-013 stock verification approval adjusts inventory to counted qty', function () {
@@ -352,7 +350,7 @@ describe('Inventory module — API', function () {
         $verificationId = $create->json('data.id');
 
         $this->postJson("/api/stock-verifications/{$verificationId}/submit", [], inventoryHeaders($this))->assertOk();
-        $this->postJson("/api/stock-verifications/{$verificationId}/approve", [], inventoryHeaders($this))->assertOk();
+        $this->postJson("/api/stock-verifications/{$verificationId}/verify", [], inventoryHeaders($this))->assertOk();
 
         expect((float) $product->fresh()->current_stock)->toBe(22.0);
 

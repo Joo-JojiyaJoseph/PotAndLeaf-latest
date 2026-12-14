@@ -37,7 +37,7 @@ it('refuses a location-to-location transfer inside one company (one location per
     ], $this->apiHeaders())
         ->assertStatus(422)
         ->assertJsonPath('errors.transfer_type.0', 'Each company has one location. Transfer stock to another company instead.');
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');
 
 it('approves transfer lines partially', function () {
     $dest = Company::create(['name' => 'Branch B', 'code' => 'BR'.Str::upper(Str::random(3)), 'is_active' => true]);
@@ -70,7 +70,7 @@ it('approves transfer lines partially', function () {
 
     app(TransferService::class)->dispatch($transfer->fresh(), $this->user->id);
     expect((float) $product->fresh()->current_stock)->toBe(40.0);
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');
 
 it('records redirect audit fields', function () {
     $destA = Company::create(['name' => 'Shop A', 'code' => 'SA'.Str::upper(Str::random(3)), 'is_active' => true]);
@@ -103,7 +103,7 @@ it('records redirect audit fields', function () {
     expect((string) $transfer->redirected_from_company_id)->toBe((string) $destA->id);
     expect($transfer->redirected_at)->not->toBeNull();
     expect((string) $transfer->redirected_by)->toBe((string) $this->user->id);
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');
 
 it('partially receives inter-company transfer and returns shortfall', function () {
     $dest = Company::create(['name' => 'Branch C', 'code' => 'BC'.Str::upper(Str::random(3)), 'is_active' => true]);
@@ -310,7 +310,7 @@ it('lists every other active company as a transfer destination for a shop user',
 
     $sourceIds = collect($this->getJson('/api/transfers/form-data', $this->apiHeaders())->json('data.source_companies'))->pluck('id')->all();
     expect($sourceIds)->toContain($this->company->id)->toContain($other->id);
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');
 
 it('loads stock from another company only for an HO super admin', function () {
     $other = Company::create(['name' => 'Agro Supplies', 'code' => 'AG'.Str::upper(Str::random(3)), 'is_active' => true]);
@@ -330,7 +330,7 @@ it('loads stock from another company only for an HO super admin', function () {
 
     expect(collect($res->json('data.products'))->firstWhere('id', $product->id)['current_stock'])->toBe(310);
     expect(collect($res->json('data.companies'))->pluck('id'))->toContain($this->company->id)->not->toContain($other->id);
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');
 
 it('lets a shop user request a transfer without choosing companies', function () {
     $product = $this->createProduct(['current_stock' => 50]);
@@ -342,4 +342,4 @@ it('lets a shop user request a transfer without choosing companies', function ()
         ->assertCreated()
         ->assertJsonPath('data.from_company_id', $this->company->id)
         ->assertJsonPath('data.status', 'requested');
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');

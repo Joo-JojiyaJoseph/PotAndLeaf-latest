@@ -60,7 +60,7 @@ class CreateStockVerification
                     $cost = (float) $batch->cost_price > 0 ? (float) $batch->cost_price : (float) $product->cost_price;
                 } elseif ($batchedProducts->has($product->id)) {
                     // "Not in a batch" line beside batch lines: stock outside every batch.
-                    $system = max(0, round((float) $product->current_stock - (float) ProductBatch::where('product_id', $product->id)->sum('remaining_qty'), 3));
+                    $system = $this->locationStock->outsideBatches($companyId, $product->id, $data['location_id'] ?? null);
                     $cost = (float) $product->cost_price;
                 } elseif (! empty($data['location_id']) && $this->locationStock->isMultiLocation($companyId)) {
                     // A count of one branch / godown starts from what THAT location holds.

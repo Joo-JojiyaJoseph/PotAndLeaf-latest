@@ -131,6 +131,33 @@ class LocationStockService
         return $out;
     }
 
+    /**
+     * Pieces sitting in batches (lots) of a product: at one location, or company-wide when no
+     * location is given. The main location also owns batches with no location set.
+     */
+    public function batchQty(int|string $companyId, string $productId, ?string $locationId = null): float
+    {
+        $q = \App\Models\ProductBatch::query()->where('product_id', $productId);
+        if ($locationId) {
+            $this->isMain($companyId, $locationId)
+                ? $q->where(fn ($w) => $w->whereNull('location_id')->orWhere('location_id', $locationId))
+                : $q->where('location_id', $locationId);
+        }
+
+        return round((float) $q->sum('remaining_qty'), 3);
+    }
+
+    /** Stock of a product that is held outside every batch, at one location or company-wide. */
+    public function outsideBatches(int|string $companyId, string $productId, ?string $locationId = null): float
+    {
+        $atLocation = $locationId && $this->isMultiLocation($companyId);
+        $base = $atLocation
+            ? $this->available($locationId, $productId)
+            : (float) Product::where('company_id', $companyId)->whereKey($productId)->value('current_stock');
+
+        return max(0.0, round($base - $this->batchQty($companyId, $productId, $atLocation ? $locationId : null), 3));
+    }
+
     /** Pieces of a product that sit at one location right now. */
     public function available(string $locationId, string $productId): float
     {

@@ -116,7 +116,7 @@ it('returns cross-branch stock by sku', function () {
         ->assertOk()
         ->assertJsonPath('data.sku', 'PALM-BO-01')
         ->assertJsonCount(2, 'data.branches');
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');
 
 it('shows stock at companies the shop user is not assigned to', function () {
     $this->seedPermissions();
@@ -138,7 +138,7 @@ it('shows stock at companies the shop user is not assigned to', function () {
     $this->getJson('/api/inventory/stock/cross-branch?sku=PALM-BO-01', $this->apiHeaders())
         ->assertOk()
         ->assertJsonCount(2, 'data.branches');
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');
 
 it('includes in-transit qty in cross-branch stock', function () {
     $product = phaseBProduct($this);
@@ -160,7 +160,7 @@ it('includes in-transit qty in cross-branch stock', function () {
     $data = app(InventoryService::class)->crossBranchStock($this->user, $this->company->id, sku: 'PALM-BO-01');
 
     expect(collect($data['branches'])->firstWhere('is_current_branch', true)['in_transit_in'])->toBe(5.0);
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');
 
 it('cancels a backorder and moves pending qty to cancelled', function () {
     $product = phaseBProduct($this);

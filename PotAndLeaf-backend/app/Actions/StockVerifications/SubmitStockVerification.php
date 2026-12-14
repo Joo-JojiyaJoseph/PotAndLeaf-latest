@@ -52,7 +52,7 @@ class SubmitStockVerification
 
                 $atLocation = $verification->location_id && $this->locationStock->isMultiLocation($verification->company_id);
                 $system = $batchedProducts->has($product->id)
-                    ? max(0, round((float) $product->current_stock - (float) \App\Models\ProductBatch::where('product_id', $product->id)->sum('remaining_qty'), 3))
+                    ? $this->locationStock->outsideBatches($verification->company_id, $product->id, $verification->location_id)
                     : ($atLocation ? $this->locationStock->available($verification->location_id, $product->id) : (float) $product->current_stock);
                 $item->update([
                     'system_qty' => $system,

@@ -117,9 +117,8 @@ it('records which batches a stock count took from or added to (issues 47, 55)', 
         $v = app(CreateStockVerification::class)->handle($this->company->id, [
             'count_date' => now()->toDateString(), 'items' => [['product_id' => $product->id, 'counted_qty' => $counted]],
         ], $this->user->id);
-        app(SubmitStockVerification::class)->handle($v, $this->user->id);
-
-        return app(ApproveStockVerification::class)->handle($v->fresh(), $this->user->id);
+        // Submitting a count changes the stock at once (it is checked by head office afterwards).
+        return app(SubmitStockVerification::class)->handle($v, $this->user->id)->load('items');
     };
 
     // 5 short: 4 off the old batch, 1 off the new one.

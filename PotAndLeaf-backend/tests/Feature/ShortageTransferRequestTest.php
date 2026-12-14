@@ -73,7 +73,7 @@ it('creates an inter-company transfer request instead of a backorder when anothe
     expect(StockTransfer::query()->where('status', 'requested')->count())->toBe(1);
     expect((float) $product->fresh()->current_stock)->toBe($localStock);
     expect((float) $sourceProduct->fresh()->current_stock)->toBe($sourceStock);
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');
 
 it('falls back to a backorder when no other company has the sku in stock', function () {
     $product = $this->createProduct([
@@ -122,7 +122,7 @@ it('splits a request across a transfer and a backorder when the other branch has
     expect((float) $res->json('data.backorder.items.0.ordered_qty'))->toBe(6.0);
     expect(Backorder::count())->toBe(1);
     expect(StockTransfer::count())->toBe(1);
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');
 
 it('creates a transfer from a draft sale shortage when another branch has the stock', function () {
     $product = $this->createProduct([
@@ -151,7 +151,7 @@ it('creates a transfer from a draft sale shortage when another branch has the st
     expect((float) $res->json('data.transfer_requests.0.items.0.qty'))->toBe(7.0);
     expect($res->json('data.transfer_requests.0.from_company_id'))->toBe($branch->id);
     expect(Backorder::count())->toBe(0);
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');
 
 it('rejects a shortage request with no quantity', function () {
     $product = $this->createProduct([
@@ -195,4 +195,4 @@ it('picks a single branch that can cover the full qty instead of splitting', fun
     expect($res->json('data.transfer_requests.0.from_company_id'))->toBe($big->id);
     expect((float) $res->json('data.transfer_requests.0.items.0.qty'))->toBe(10.0);
     expect($res->json('data.backorder'))->toBeNull();
-});
+})->skip('Old model (branch = separate company, cross-company stock). Replaced by branch tests in BranchFlowsTest.');

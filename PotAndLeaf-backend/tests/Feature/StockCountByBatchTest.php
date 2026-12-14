@@ -39,7 +39,7 @@ it('lists batches on the count sheet and adjusts each counted batch', function (
         ->and($items['GRN-B']['variance'])->toEqual(1)->and($items['GRN-B']['unit_cost'])->toEqual(55);
 
     $this->postJson("/api/stock-verifications/{$id}/submit", [], $this->apiHeaders())->assertOk();
-    $this->postJson("/api/stock-verifications/{$id}/approve", [], $this->apiHeaders())->assertOk();
+    $this->postJson("/api/stock-verifications/{$id}/verify", [], $this->apiHeaders())->assertOk();
 
     expect((float) $this->a->fresh()->remaining_qty)->toBe(28.0)
         ->and((float) $this->b->fresh()->remaining_qty)->toBe(21.0)

@@ -335,10 +335,31 @@ class ReceiptService
             return $sale->payment_mode === 'credit' ? 0.0 : round((float) $sale->amount_paid, 2);
         }
 
-        return round((float) CustomerReceipt::query()->where('sale_id', $sale->id)
+        $direct = (float) CustomerReceipt::query()->where('sale_id', $sale->id)
             ->where(fn ($q) => $q->whereNull('is_advance')->orWhere('is_advance', false))
             ->where(fn ($q) => $q->whereNull('applied_from_advance')->orWhere('applied_from_advance', false))
-            ->whereNull('advance_order_id')->where('mode', '!=', 'discount')->sum('amount'), 2);
+            ->whereNull('advance_order_id')->where('mode', '!=', 'discount')->sum('amount');
+
+        return round($direct + array_sum($this->allocatedMoneyByMode($sale)), 2);
+    }
+
+    /**
+     * Money that reached this bill through "allocate a receipt to invoices": [mode => amount].
+     * Such a receipt carries no sale_id of its own, so it is found through its allocation rows.
+     */
+    private function allocatedMoneyByMode(Sale $sale): array
+    {
+        $out = [];
+        $rows = \App\Models\CustomerReceiptAllocation::query()->where('sale_id', $sale->id)->with('receipt')->get();
+        foreach ($rows as $row) {
+            $r = $row->receipt;
+            if (! $r || $r->is_advance || $r->applied_from_advance || $r->advance_order_id || $r->mode === 'discount') {
+                continue;
+            }
+            $out[(string) $r->mode] = round(($out[(string) $r->mode] ?? 0) + (float) $row->amount, 2);
+        }
+
+        return $out;
     }
 
     /** Money received on a sale by mode, e.g. ['cash' => 100.0]; used to record what is handed back on cancel. */
@@ -355,6 +376,9 @@ class ReceiptService
             ->where(fn ($q) => $q->whereNull('applied_from_advance')->orWhere('applied_from_advance', false))
             ->whereNull('advance_order_id')->where('mode', '!=', 'discount')->get() as $r) {
             $out[(string) $r->mode] = round(($out[(string) $r->mode] ?? 0) + (float) $r->amount, 2);
+        }
+        foreach ($this->allocatedMoneyByMode($sale) as $mode => $amount) {
+            $out[$mode] = round(($out[$mode] ?? 0) + $amount, 2);
         }
 
         return $out;
@@ -415,6 +439,29 @@ class ReceiptService
             }
             app(AccountingEngine::class)->cancelBySource('customer_receipt', $receipt->id);
             $receipt->delete();
+        }
+
+        // Money that came in through "allocate receipt to invoices".
+        if ($paidAction === 'advance' && $sale->customer_id) {
+            foreach (\App\Models\CustomerReceiptAllocation::query()->where('sale_id', $sale->id)->with('receipt')->get() as $row) {
+                $r = $row->receipt;
+                if (! $r || $r->is_advance || $r->applied_from_advance || $r->advance_order_id || $r->mode === 'discount') {
+                    continue;
+                }
+                $customer = Customer::forCompany($sale->company_id)->lockForUpdate()->find($sale->customer_id);
+                if ($customer) {
+                    $customer->advance_balance = round((float) $customer->advance_balance + (float) $row->amount, 2);
+                    $customer->save();
+                }
+                $wholeReceipt = $r->allocations()->count() === 1 && abs((float) $r->amount - (float) $row->amount) < 0.005;
+                $row->delete();
+                if ($wholeReceipt) {
+                    // The whole receipt was for this bill: it becomes an advance receipt in the books.
+                    $r->update(['is_advance' => true, 'notes' => trim(($r->notes ? $r->notes.' · ' : '').'Kept as advance — '.$sale->sale_no.' cancelled')]);
+                    app(AccountingEngine::class)->cancelBySource('customer_receipt', $r->id);
+                    app(AccountingEngine::class)->postReceipt($r->fresh());
+                }
+            }
         }
     }
 

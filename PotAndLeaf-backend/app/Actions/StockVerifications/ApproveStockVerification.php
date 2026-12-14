@@ -51,6 +51,9 @@ class ApproveStockVerification
         // With several branches / godowns a count sets the stock of ONE location.
         $locationId = $verification->location_id;
         $multi = $locationId && $locationStock->isMultiLocation($verification->company_id);
+        // No location chosen in a company with several = a count of the WHOLE company.
+        $wholeCompany = ! $locationId && $locationStock->isMultiLocation($verification->company_id);
+        $mainId = $wholeCompany ? (string) $locationStock->defaultLocation($verification->company_id)?->id : null;
 
         // Batch lines first (each batch is set to its own count), then product lines.
         $items = $verification->items->sortBy(fn ($i) => $i->product_batch_id ? 0 : 1);
@@ -61,7 +64,7 @@ class ApproveStockVerification
                 continue;
             }
             if ($item->product_batch_id) {
-                $this->approveBatchLine($verification, $item, $userId, $multi ? $locationId : null);
+                $this->approveBatchLine($verification, $item, $userId, $multi ? $locationId : null, $wholeCompany);
                 continue;
             }
 
@@ -76,9 +79,15 @@ class ApproveStockVerification
             // Beside batch lines this line is the stock outside every batch.
             $outside = $batchedProducts->has($product->id);
             $before = $outside
-                ? max(0, round((float) $product->current_stock - (float) ProductBatch::where('product_id', $product->id)->sum('remaining_qty'), 3))
+                ? $locationStock->outsideBatches($verification->company_id, $product->id, $multi ? $locationId : null)
                 : ($multi ? $locationStock->available($locationId, $product->id) : (float) $product->current_stock);
             $delta = round((float) $item->counted_qty - $before, 3);
+
+            // A whole-company count puts its difference on the main location (it holds the remainder of the
+            // company total), so a shortage bigger than the main location holds must be counted branch by branch.
+            if ($wholeCompany && $delta < 0 && ! $outside && abs($delta) > $locationStock->available($mainId, $product->id) + 0.0001) {
+                throw ValidationException::withMessages(['items' => "{$product->name}: the shortage is more than the main location holds. Count it branch by branch."]);
+            }
 
             // Persist the approval-time baseline so the count sheet matches the ledger posting.
             $item->update([
@@ -95,8 +104,8 @@ class ApproveStockVerification
             //   shortage → taken off the oldest batches first (FIFO)
             //   excess   → added to the newest batch of this product
             $slices = $outside ? [] : ($delta < 0
-                ? $this->inventory->consumeBatchesFifo($product->id, abs($delta), $multi ? $locationId : null)
-                : $this->addToNewestBatch($product->id, $delta, $multi ? $locationId : null));
+                ? $this->inventory->consumeBatchesFifo($product->id, abs($delta), $multi ? $locationId : $mainId)
+                : $this->addToNewestBatch($product->id, $delta, $multi ? $locationId : $mainId));
 
             $covered = round(array_sum(array_column($slices, 'qty')), 3);
             $postings = array_map(fn ($s) => [$s['qty'], $s['batch_id'], $s['batch_no']], $slices);
@@ -132,7 +141,7 @@ class ApproveStockVerification
     }
 
     /** One counted batch: the batch and the product move by the same difference. */
-    private function approveBatchLine(StockVerification $verification, $item, ?int $userId, ?string $locationId = null): void
+    private function approveBatchLine(StockVerification $verification, $item, ?int $userId, ?string $locationId = null, bool $wholeCompany = false): void
     {
         $batch = ProductBatch::query()->lockForUpdate()->find($item->product_batch_id);
         $product = Product::forCompany($verification->company_id)->lockForUpdate()->find($item->product_id);
@@ -163,8 +172,10 @@ class ApproveStockVerification
         );
         $product->save();
 
-        if ($locationId) {
-            app(LocationStockService::class)->adjust($verification->company_id, $locationId, $product->id, $delta > 0 ? 'in' : 'out', abs($delta));
+        // A whole-company count still moves the batch's OWN location, so branch stock stays right.
+        $at = $locationId ?: ($wholeCompany ? $batch->location_id : null);
+        if ($at) {
+            app(LocationStockService::class)->adjust($verification->company_id, $at, $product->id, $delta > 0 ? 'in' : 'out', abs($delta));
         }
 
         $item->update(['batch_adjustments' => [['batch_id' => $batch->id, 'batch_no' => $batch->batch_no, 'qty' => $delta]]]);

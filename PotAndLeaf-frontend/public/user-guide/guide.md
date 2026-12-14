@@ -1677,3 +1677,7 @@ Every list (Sales, Purchases, Returns, Orders, Rentals, Receipts, Payments, Prod
 
 
 > **HO and Landscape:** HO (super admin) has every permission in every company. In *Landscape Projects* and *Landscape Daily Statement*, HO now sees the landscape branches of **all companies** (shown as *Company — Branch*), even when the company at the top has none. A new project or daily sheet is saved in the company that owns the branch chosen.
+
+> **Stock count — one branch or the whole company.** On *New stock count*, pick **Branch / godown counted**. Choosing one branch shows only that branch's stock and only that branch's batches, and the count changes only that branch. The company admin and head office also get **Whole company (all branches)**: you count against the company total and every batch, and any difference goes to the main branch (a lot belonging to another branch changes that branch's own stock). If a whole-company shortage is bigger than the main branch holds, the count is refused with a message to count branch by branch instead. A branch user can only count their own branch.
+
+> **Cancelling a bill that had a return or an allocated payment.** When a credit bill is cancelled, only the part still owed is taken off *Owes you now* — an amount already taken off by a sales return is not taken off again, so the figure no longer goes negative. Money paid through *Receipts → allocate to invoices* is now treated like any other payment: cancelling the bill asks whether to **give the money back** or **keep it as the customer's advance**.

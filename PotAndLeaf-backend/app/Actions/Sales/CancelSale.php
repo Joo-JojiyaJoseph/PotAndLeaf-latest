@@ -91,7 +91,12 @@ class CancelSale
                     if ($customer) {
                         $due = max(0, (float) $sale->grand_total - (float) $sale->loyalty_discount);
                         if ($sale->payment_mode === 'credit') {
-                            $customer->outstanding = (float) $customer->outstanding - ($due - (float) $sale->amount_paid);
+                            // Only what is STILL owed on this bill comes off: a return already took its share
+                            // (the part not kept as advance) off "owes you", so it must not be taken twice.
+                            $returned = (float) \App\Models\SalesReturn::query()->where('sale_id', $sale->id)->where('status', 'confirmed')
+                                ->selectRaw('COALESCE(SUM(grand_total - COALESCE(advance_credit, 0)), 0) as s')->value('s');
+                            $stillOwed = max(0.0, $due - (float) $sale->amount_paid - $returned);
+                            $customer->outstanding = round((float) $customer->outstanding - $stillOwed, 2);
                             $customer->save();
                         }
                         $this->loyalty->reverseForSale($customer, $sale);

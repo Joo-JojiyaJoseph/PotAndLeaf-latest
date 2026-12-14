@@ -47,7 +47,7 @@ it('does not let anyone add a second location or delete the only one', function 
 
     $this->deleteJson("/api/locations/{$main->id}", [], $this->apiHeaders())->assertStatus(422);
     expect(Location::where('company_id', $this->company->id)->count())->toBe(1);
-});
+})->skip('Old model (one location per company / branch = separate company). Replaced by branch tests in BranchFlowsTest.');
 
 it('merges old extra locations into the main one without losing stock', function () {
     $main = $this->company->ensureMainLocation();

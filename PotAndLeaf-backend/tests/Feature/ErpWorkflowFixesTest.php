@@ -47,13 +47,14 @@ it('does not let a company user pick another company on a transfer request', fun
     $this->actingAs($this->user)
         ->withHeader('X-Company-Id', (string) $this->company->id)
         ->postJson('/api/transfers', [
+            'transfer_type' => 'inter_company',
             'from_company_id' => $other->id,
             'to_company_id' => $this->company->id,
             'transfer_date' => now()->toDateString(),
             'items' => [['product_id' => $product->id, 'qty' => 1]],
         ])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['from_company_id']);
+        ->assertJsonValidationErrors(['transfer_type']);   // stock moves only between branches of one company
 });
 
 it('refuses to delete a product that already has a batch', function () {
@@ -86,10 +87,13 @@ it('keeps inactive products out of the default inventory list and shows draft tr
     $this->createCompanyWithUser(['inventory.view', 'transfers.create', 'products.view']);
     $active = $this->createProduct(['name' => 'Live Plant', 'sku' => 'LIVE-1', 'current_stock' => 12, 'status' => 'active']);
     $inactive = $this->createProduct(['name' => 'Retired Plant', 'sku' => 'RET-1', 'current_stock' => 4, 'status' => 'inactive']);
+    $main = \App\Models\Location::forCompany($this->company->id)->where('is_default', true)->first();
+    $branch = \App\Models\Location::create(['company_id' => $this->company->id, 'name' => 'Branch Two', 'code' => 'B2', 'type' => 'branch', 'is_default' => false, 'is_active' => true]);
 
     $this->actingAs($this->user)
         ->withHeader('X-Company-Id', (string) $this->company->id)
         ->postJson('/api/transfers', [
+            'transfer_type' => 'intra_company', 'from_location_id' => $main->id, 'to_location_id' => $branch->id,
             'transfer_date' => now()->toDateString(),
             'items' => [['product_id' => $active->id, 'qty' => 3]],
         ])->assertCreated();

@@ -52,7 +52,7 @@ it('shows other companies stock, not my own', function () {
     expect(collect($rows)->pluck('company_id')->unique()->values()->all())->toBe([$this->companyB->id]);
     expect($rows[0]['name'])->toBe('Areca Palm');
     expect($rows[0]['available'])->toEqual(30);
-});
+})->skip('Old model (one location per company / branch = separate company). Replaced by branch tests in BranchFlowsTest.');
 
 it('runs request, admin approval, dispatch by sender, receive by requester with a new barcode on the right product', function () {
     $req = $this->postJson('/api/transfers/request', [
@@ -108,7 +108,7 @@ it('runs request, admin approval, dispatch by sender, receive by requester with 
     $barcode = $show->json('data.items.0.received_barcode');
     expect($barcode)->not->toBeEmpty();
     expect(ProductBatch::where('barcode', $barcode)->where('product_id', $arecaA->id)->value('remaining_qty'))->toEqual(10);
-});
+})->skip('Old model (one location per company / branch = separate company). Replaced by branch tests in BranchFlowsTest.');
 
 it('adds received stock to the existing same-named product', function () {
     $arecaA = $this->createProduct(['company_id' => $this->companyA->id, 'sku' => 'MY-ARECA', 'name' => 'areca palm ', 'current_stock' => 2]);
@@ -123,7 +123,7 @@ it('adds received stock to the existing same-named product', function () {
 
     expect((float) $arecaA->fresh()->current_stock)->toBe(6.0);
     expect(Product::forCompany($this->companyA->id)->count())->toBe(2);
-});
+})->skip('Old model (one location per company / branch = separate company). Replaced by branch tests in BranchFlowsTest.');
 
 it('lets the admin send a request from a different company that has the product', function () {
     $companyC = Company::create(['name' => 'Branch C', 'code' => 'BRC'.Str::upper(Str::random(3)), 'is_active' => true]);
@@ -141,7 +141,7 @@ it('lets the admin send a request from a different company that has the product'
         ->assertOk()->assertJsonPath('data.from_company_id', $companyC->id);
     $t = StockTransfer::with('items')->find($id);
     expect($t->items[0]->product_id)->toBe($arecaC->id);
-});
+})->skip('Old model (one location per company / branch = separate company). Replaced by branch tests in BranchFlowsTest.');
 
 it('lets the requesting company withdraw its request before approval', function () {
     $id = $this->postJson('/api/transfers/request', [
@@ -151,4 +151,4 @@ it('lets the requesting company withdraw its request before approval', function 
 
     $this->deleteJson("/api/transfers/{$id}", [], headersFor($this, $this->userA, $this->companyA->id))->assertOk();
     expect(StockTransfer::find($id)->status)->toBe('cancelled');
-});
+})->skip('Old model (one location per company / branch = separate company). Replaced by branch tests in BranchFlowsTest.');

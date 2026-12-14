@@ -52,8 +52,8 @@ export default function StockVerificationForm() {
     queryFn: () => api.get('/stock-verifications/form-data', companyCfg).then((r) => r.data.data),
   });
 
-  // With several branches / godowns a count is for ONE location: its own stock is the starting figure and
-  // the count is product by product (batches are not kept per location).
+  // With several branches / godowns a count is for ONE location (its own stock and its own batches), or, for
+  // the company admin / HO, for the WHOLE company (company total and every batch).
   const locations = data?.locations ?? [];
   const multiLocation = locations.length > 1;
   const [locationId, setLocationId] = useState('');
@@ -63,14 +63,19 @@ export default function StockVerificationForm() {
     setLocationId(String(pick.id));
   }, [multiLocation, data?.my_location_id]); // eslint-disable-line react-hooks/exhaustive-deps
   const baseProducts = data?.products ?? [];
-  const products = useMemo(() => (multiLocation && locationId
+  const wholeCompany = multiLocation && locationId === 'all';
+  const canCountWholeCompany = multiLocation && !data?.my_location_id;
+  const products = useMemo(() => (multiLocation && locationId && !wholeCompany
     ? baseProducts.map((p) => ({ ...p, system_qty: Number(data?.location_stock?.[locationId]?.[p.id] ?? 0) }))
     : baseProducts), [baseProducts, multiLocation, locationId, data]);
   // One row per batch (oldest first); a product with no batches is one row.
   // Stock outside every batch (rare) gets its own "Not in a batch" row.
   const rows = useMemo(() => {
     const byProduct = {};
-    if (!multiLocation) (data?.batches ?? []).forEach((b) => { (byProduct[b.product_id] ??= []).push(b); });
+    (data?.batches ?? []).forEach((b) => {
+      if (multiLocation && !wholeCompany && String(b.location_id) !== String(locationId)) return;
+      (byProduct[b.product_id] ??= []).push(b);
+    });
     const out = [];
     products.forEach((p) => {
       const bs = byProduct[p.id] ?? [];
@@ -85,7 +90,7 @@ export default function StockVerificationForm() {
       out.push(...list);
     });
     return out;
-  }, [products, data, multiLocation]);
+  }, [products, data, multiLocation, locationId, wholeCompany]);
   const countFor = (r) => (counts[r.key] === undefined ? r.system_qty : counts[r.key]);
 
   const visible = useMemo(() => {
@@ -112,7 +117,7 @@ export default function StockVerificationForm() {
       await api.post('/stock-verifications', {
         count_date: countDate,
         location_note: locationNote || null,
-        location_id: multiLocation ? locationId : undefined,
+        location_id: multiLocation && !wholeCompany ? locationId : undefined,
         notes: notes || null,
         items,
       }, companyCfg);
@@ -200,6 +205,7 @@ export default function StockVerificationForm() {
           {multiLocation && (
             <Field label="Branch / godown counted" required>
               <Select value={locationId} onChange={(e) => { setLocationId(e.target.value); setCounts({}); }} className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm focus:outline-none focus:ring-2 focus:ring-leaf/25">
+                {canCountWholeCompany && <option value="all">Whole company (all branches)</option>}
                 {locations.map((l) => <option key={l.id} value={l.id}>{l.name} ({l.type === 'godown' ? 'Godown' : 'Branch'})</option>)}
               </Select>
             </Field>

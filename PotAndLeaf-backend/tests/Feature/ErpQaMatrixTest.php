@@ -291,5 +291,5 @@ describe('QA matrix — cross-branch stock', function () {
         $branches = collect($res->json('data.branches'));
         expect($branches->every(fn ($b) => array_key_exists('available_to_promise', $b)))->toBeTrue();
         expect((float) $branches->sum('current_stock'))->toBe(36.0);
-    })->group('qa');
+    })->skip('Old model (one location per company / branch = separate company). Replaced by branch tests in BranchFlowsTest.')->group('qa');
 });

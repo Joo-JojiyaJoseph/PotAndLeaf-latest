@@ -549,3 +549,120 @@ it('each branch sees only its own customers and suppliers; the company admin see
     app('auth')->forgetGuards();
     expect($names($this->getJson('/api/suppliers?location_id='.$this->calicut->id, as_($this, $this->admin))))->toBe(['CalSup']);
 });
+
+function countBody(object $t, array $items, ?string $loc): array
+{
+    return ['count_date' => now()->toDateString(), 'items' => $items] + ($loc ? ['location_id' => $loc] : []);
+}
+
+it('counts one branch with only that branch lots and leaves the other branch alone', function () {
+    $main = lot($this, null, 20, 'MAINLOT');
+    $cal = lot($this, $this->calicut->id, 10, 'CALLOT');
+    // The form sends each lot with its branch (main for a lot with no branch).
+    $fd = $this->getJson('/api/stock-verifications/form-data', as_($this, $this->admin))->assertOk();
+    $byNo = collect($fd->json('data.batches'))->keyBy('batch_no');
+    expect($byNo['MAINLOT']['location_id'])->toBe($this->main->id);
+    expect($byNo['CALLOT']['location_id'])->toBe($this->calicut->id);
+
+    // Calicut staff count 8 in the Calicut lot (2 missing).
+    $r = $this->postJson('/api/stock-verifications', countBody($this, [['product_id' => $this->p->id, 'product_batch_id' => $cal->id, 'counted_qty' => 8]], null), as_($this, $this->mgr))->assertCreated();
+    $this->postJson('/api/stock-verifications/'.$r->json('data.id').'/submit', [], as_($this, $this->mgr))->assertOk();
+    expect((float) $cal->fresh()->remaining_qty)->toBe(8.0);
+    expect((float) $main->fresh()->remaining_qty)->toBe(20.0);
+    expect(held($this, $this->calicut->id))->toBe(8.0);
+    expect(held($this, $this->main->id))->toBe(20.0);
+    expect((float) $this->p->fresh()->current_stock)->toBe(28.0);
+});
+
+it('does not count another branch lots as stock outside lots for this branch', function () {
+    lot($this, null, 20, 'MAINLOT');
+    lot($this, $this->calicut->id, 4, 'CALLOT');   // Calicut holds 10: 4 in a lot, 6 outside any lot
+    $svc = app(\App\Services\LocationStockService::class);
+    expect($svc->outsideBatches($this->company->id, $this->p->id, $this->calicut->id))->toBe(6.0);
+    expect($svc->outsideBatches($this->company->id, $this->p->id, $this->main->id))->toBe(0.0);
+    expect($svc->outsideBatches($this->company->id, $this->p->id, null))->toBe(6.0);   // whole company: 30 - 24
+});
+
+it('counts the whole company: total is compared with the company stock and the extra goes to main', function () {
+    $this->postJson('/api/stock-verifications', countBody($this, [['product_id' => $this->p->id, 'counted_qty' => 34]], null), as_($this, $this->admin))->assertCreated();
+    $v = \App\Models\StockVerification::latest()->first();
+    expect($v->location_id)->toBeNull();
+    expect((float) $v->items->first()->system_qty)->toBe(30.0);
+    $this->postJson('/api/stock-verifications/'.$v->id.'/submit', [], as_($this, $this->admin))->assertOk();
+    expect((float) $this->p->fresh()->current_stock)->toBe(34.0);
+    expect(held($this, $this->calicut->id))->toBe(10.0);   // Calicut untouched
+    expect(held($this, $this->main->id))->toBe(24.0);      // main got the 4 extra
+});
+
+it('refuses a whole-company shortage bigger than main holds and asks to count branch by branch', function () {
+    $this->postJson('/api/stock-verifications', countBody($this, [['product_id' => $this->p->id, 'counted_qty' => 5]], null), as_($this, $this->admin))->assertCreated();
+    $v = \App\Models\StockVerification::latest()->first();   // 30 -> 5 = 25 short, main holds 20
+    $r = $this->postJson('/api/stock-verifications/'.$v->id.'/submit', [], as_($this, $this->admin));
+    expect($r->status())->toBe(422);
+    expect((float) $this->p->fresh()->current_stock)->toBe(30.0);
+    expect(held($this, $this->main->id))->toBe(20.0);
+});
+
+it('a whole-company count of a lot keeps that branch stock right', function () {
+    $cal = lot($this, $this->calicut->id, 10, 'CALLOT');
+    $this->postJson('/api/stock-verifications', countBody($this, [['product_id' => $this->p->id, 'product_batch_id' => $cal->id, 'counted_qty' => 7]], null), as_($this, $this->admin))->assertCreated();
+    $v = \App\Models\StockVerification::latest()->first();
+    $this->postJson('/api/stock-verifications/'.$v->id.'/submit', [], as_($this, $this->admin))->assertOk();
+    expect(held($this, $this->calicut->id))->toBe(7.0);
+    expect(held($this, $this->main->id))->toBe(20.0);
+    expect((float) $this->p->fresh()->current_stock)->toBe(27.0);
+});
+
+it('keeps customer and supplier names unique within the company, across branches', function () {
+    $body = fn ($loc) => ['name' => 'Same Name', 'phone' => '9'.random_int(100000000, 999999999), 'type' => 'retail', 'status' => 'active', 'location_id' => $loc];
+    $this->postJson('/api/customers', $body($this->calicut->id), as_($this, $this->admin))->assertCreated();
+    $r = $this->postJson('/api/customers', $body($this->main->id), as_($this, $this->admin));
+    fwrite(STDERR, "\n[dup customer other branch] ".$r->status().' '.substr($r->getContent(), 0, 200)."\n");
+    expect($r->status())->toBe(422);
+});
+
+it('does not take a returned amount off "owes you" a second time when the bill is cancelled', function () {
+    $id = partlyPaidSale($this);                       // bill 300, paid 100, owes 200
+    $item = \App\Models\Sale::find($id)->items()->first();
+    $ret = $this->postJson('/api/sales-returns', ['sale_id' => $id, 'return_date' => now()->toDateString(), 'items' => [['sale_item_id' => $item->id, 'qty' => 1]]], as_($this, $this->mgr))->assertCreated();
+    $this->postJson('/api/sales-returns/'.$ret->json('data.id').'/confirm', [], as_($this, $this->mgr))->assertOk();
+    expect((float) $this->customer->fresh()->outstanding)->toBe(100.0);   // the return took 100 off
+    cancelSale($this, $id, 'advance')->assertOk();
+    expect((float) $this->customer->fresh()->outstanding)->toBe(0.0);     // was -100 before the fix
+    expect((float) $this->customer->fresh()->advance_balance)->toBe(100.0);
+});
+
+function allocatedSale(object $t): string
+{
+    $r = sale($t, $t->mgr, 3, null, 'credit')->assertCreated();
+    $id = $r->json('data.id');
+    $t->postJson('/api/sales/'.$id.'/confirm', [], as_($t, $t->mgr))->assertOk();
+    $t->postJson('/api/customer-receipts', ['customer_id' => $t->customer->id, 'receipt_date' => now()->toDateString(), 'amount' => 100, 'mode' => 'cash', 'allocations' => [['sale_id' => $id, 'amount' => 100]]], as_($t, $t->admin))->assertCreated();
+
+    return $id;
+}
+
+it('asks what to do with money paid through an allocated receipt when the bill is cancelled', function () {
+    $id = allocatedSale($this);
+    $r = cancelSale($this, $id, null);
+    expect($r->status())->toBe(422);
+    expect($r->json('errors.paid_action'))->not->toBeNull();
+    expect(\App\Models\Sale::find($id)->status)->toBe('confirmed');
+});
+
+it('keeps an allocated payment as advance when the bill is cancelled', function () {
+    $id = allocatedSale($this);
+    cancelSale($this, $id, 'advance')->assertOk();
+    expect((float) $this->customer->fresh()->outstanding)->toBe(0.0);
+    expect((float) $this->customer->fresh()->advance_balance)->toBe(100.0);
+});
+
+it('records a refund for an allocated payment when the bill is cancelled', function () {
+    $id = allocatedSale($this);
+    cancelSale($this, $id, 'refund')->assertOk();
+    expect((float) $this->customer->fresh()->outstanding)->toBe(0.0);
+    expect((float) $this->customer->fresh()->advance_balance)->toBe(0.0);
+    $refunds = \App\Models\CustomerRefund::where('sale_id', $id)->get();
+    expect($refunds->count())->toBe(1);
+    expect((float) $refunds->first()->amount)->toBe(100.0);
+});

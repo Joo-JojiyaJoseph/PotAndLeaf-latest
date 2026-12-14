@@ -46,13 +46,17 @@ class StockVerificationController extends Controller
                 'unit' => $p->unit?->short_name ?? $p->unit?->name,
             ]);
 
+        $mainLocationId = app(\App\Services\LocationStockService::class)->defaultLocation($company->id)?->id;
+
         // Batches with stock, oldest first: the count sheet lists one row per batch.
         $batches = \App\Models\ProductBatch::query()
             ->where('company_id', $company->id)
             ->where('remaining_qty', '>', 0)
             ->orderBy('received_at')->orderBy('created_at')
-            ->get(['id', 'product_id', 'batch_no', 'barcode', 'remaining_qty', 'received_at'])
+            ->get(['id', 'product_id', 'location_id', 'batch_no', 'barcode', 'remaining_qty', 'received_at'])
             ->map(fn ($b) => [
+                // A batch with no location belongs to the main location.
+                'location_id' => $b->location_id ?: $mainLocationId,
                 'id' => $b->id, 'product_id' => $b->product_id, 'batch_no' => $b->batch_no, 'barcode' => $b->barcode,
                 'system_qty' => (float) $b->remaining_qty, 'received_at' => optional($b->received_at)->toDateString(),
             ]);
