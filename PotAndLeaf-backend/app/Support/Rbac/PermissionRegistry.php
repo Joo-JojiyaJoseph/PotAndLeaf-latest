@@ -132,6 +132,7 @@ class PermissionRegistry
                 'landscape.view'   => 'View landscaping projects',
                 'landscape.manage' => 'Add and change landscaping projects, estimates, work orders and daily work',
                 'landscape.finance' => 'See cost, profit and staff commission of landscaping projects',
+                'landscape.approve_return' => 'Approve plants returned from a landscaping project',
             ],
             'Expenses' => [
                 'expenses.view'   => 'View expenses and other receipts of your branch / godown',

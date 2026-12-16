@@ -183,6 +183,10 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
         Route::put('landscape/estimates/{landscapeEstimate}', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'updateEstimate']);
         Route::delete('landscape/estimates/{landscapeEstimate}', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'deleteEstimate']);
         Route::post('landscape/estimates/{landscapeEstimate}/send', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'sendEstimate']);
+        Route::post('landscape/estimates/{landscapeEstimate}/revise', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'reviseEstimate']);
+        Route::post('landscape/estimates/{landscapeEstimate}/reject', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'rejectEstimate']);
+        Route::post('landscape/projects/{landscapeProject}/plan-files', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'addPlanFile']);
+        Route::delete('landscape/projects/{landscapeProject}/plan-files', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'removePlanFile']);
         Route::post('landscape/estimates/{landscapeEstimate}/approve', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'approveEstimate']);
         Route::put('landscape/projects/{landscapeProject}/work-order', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'updateWorkOrder']);
         Route::post('landscape/projects/{landscapeProject}/start', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'start']);
@@ -194,6 +198,22 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
         Route::put('landscape/commissions/{landscapeCommission}', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'updateCommission']);
         Route::delete('landscape/commissions/{landscapeCommission}', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'deleteCommission']);
         Route::post('landscape/commissions/{landscapeCommission}/pay', [\App\Http\Controllers\Api\LandscapeWorkController::class, 'payCommission']);
+        Route::post('landscape/projects/{landscapeProject}/sign', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'sign']);
+        Route::put('landscape/projects/{landscapeProject}/final-bill', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'finalBill']);
+        Route::post('landscape/projects/{landscapeProject}/changes', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'storeChange']);
+        Route::post('landscape/projects/{landscapeProject}/payments', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'storePayment']);
+        Route::delete('landscape/payments/{landscapePayment}', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'cancelPayment']);
+        Route::get('landscape/petty-cash', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'pettyCashIndex']);
+        Route::post('landscape/petty-cash', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'pettyCashStore']);
+        Route::delete('landscape/petty-cash/{landscapePettyCash}', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'pettyCashCancel']);
+        Route::post('landscape/petty-cash/{landscapePettyCash}/spend', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'pettySpend']);
+        Route::post('landscape/petty-cash/{landscapePettyCash}/hand-back', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'pettyHandBack']);
+        Route::delete('landscape/petty-spends/{landscapePettySpend}', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'pettySpendCancel']);
+        Route::delete('landscape/plant-movements/{landscapePlantMovement}', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'cancelIssue']);
+        Route::post('landscape/projects/{landscapeProject}/plants/issue', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'issuePlants']);
+        Route::post('landscape/projects/{landscapeProject}/plants/return', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'returnPlants']);
+        Route::post('landscape/plant-movements/{landscapePlantMovement}/approve', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'approveReturn']);
+        Route::post('landscape/plant-movements/{landscapePlantMovement}/reject', [\App\Http\Controllers\Api\LandscapeExtrasController::class, 'rejectReturn']);
 
         // Expenses & other receipts, per branch / godown
         Route::get('expenses/form-data', [\App\Http\Controllers\Api\ExpenseController::class, 'formData']);
@@ -201,6 +221,9 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
         Route::post('expenses', [\App\Http\Controllers\Api\ExpenseController::class, 'store']);
         Route::delete('expenses/{accountingTransaction}', [\App\Http\Controllers\Api\ExpenseController::class, 'destroy']);
 
+        Route::get('accounting/cash-transfers', [\App\Http\Controllers\Api\CashTransferController::class, 'index']);
+        Route::post('accounting/cash-transfers', [\App\Http\Controllers\Api\CashTransferController::class, 'store']);
+        Route::delete('accounting/cash-transfers/{group}', [\App\Http\Controllers\Api\CashTransferController::class, 'destroy']);
         Route::get('accounting/form-data', [AccountingController::class, 'formData']);
         Route::get('accounting/cash-book', [AccountingController::class, 'cashBook']);
         Route::get('accounting/bank-book', [AccountingController::class, 'bankBook']);

@@ -12,6 +12,7 @@ import { Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, StatCar
 import { formatCurrency, formatDate, todayISO } from '../../lib/format';
 import Pagination from '../../components/Pagination';
 import LocationFilter from '../../components/LocationFilter';
+import CashTransferPanel from './CashTransferPanel';
 
 const BOOKS = {
   cash: {
@@ -119,6 +120,8 @@ export default function AccountingBookPage() {
           </div>
         }
       />
+
+      {meta.book === 'cash' && <CashTransferPanel companyParams={companyParams} canPick={!isSuperAdmin || String(companyParams.company_id ?? '') === String(activeCompany?.id ?? '')} />}
 
       <Card className="p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

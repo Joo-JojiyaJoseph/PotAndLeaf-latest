@@ -45,7 +45,7 @@ class LocationController extends Controller
         $companyId = $this->listCompanyId($request);
         $rows = Location::query()
             ->when($companyId !== null, fn ($q) => $q->forCompany($companyId))
-            ->when(\App\Support\BranchScope::id(), fn ($q, $own) => $q->whereKey($own))
+            ->when(\App\Support\BranchScope::id() && ! $request->boolean('all'), fn ($q) => $q->whereKey(\App\Support\BranchScope::id()))   // all=1: names of every branch, for "send to" pickers
             ->with('company:id,name')
             ->orderBy('company_id')->orderByDesc('is_default')->orderBy('name')
             ->get()

@@ -34,6 +34,8 @@ class SettingsService
         'bank_opening_balance'         => '0',     // opening bank balance for bank book
         'financial_year_start_month'   => '4',     // April FY start (1=Jan … 12=Dec)
         'dead_stock_days'              => '180',   // days without sale for dead stock
+        'landscape_whatsapp_on_complete' => '1',   // when a landscape work is completed, WhatsApp the final bill to the customer
+        'landscape_report_whatsapp_phones' => '',  // comma-separated owner / GM / manager phones that get the profit statement
         'eod_management_enabled'       => '0',     // HO management EOD summary
         'eod_management_whatsapp_phones' => '',    // comma-separated HO/manager phones
         'eod_management_email_recipients' => '',   // comma-separated HO/manager emails

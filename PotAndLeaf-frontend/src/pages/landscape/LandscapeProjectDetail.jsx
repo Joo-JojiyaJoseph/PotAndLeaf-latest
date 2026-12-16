@@ -11,16 +11,18 @@ import { Badge, Button, Card, Field, Input, Modal, Select, Spinner, StatCard, Te
 import { classNames, formatCurrency, formatDate, todayISO } from '../../lib/format';
 import { estimateFigures } from '../../lib/landscapeCalc';
 import { printLandscapeEstimate, printLandscapeReport, printLandscapeWorkOrder } from '../../lib/landscapePrint';
+import { formatArea } from '../../lib/area';
+import { AreaField, ChangeHistoryCard, FinalBillFields, PaymentsCard, PettyCashCard, PlantsCard, SignCard } from './LandscapeExtras';
 
 const STATUS_LABEL = { enquiry: 'Enquiry', quoted: 'Quoted', approved: 'Approved', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
 const STATUS_TONE = { enquiry: 'info', quoted: 'warning', approved: 'info', in_progress: 'warning', completed: 'active', cancelled: 'blocked' };
-const EST_TONE = { draft: 'default', sent: 'warning', approved: 'active', superseded: 'inactive' };
+const EST_TONE = { draft: 'default', sent: 'warning', approved: 'active', superseded: 'inactive', rejected: 'blocked' };
 const ROLE = { brought: 'Brought the work', worked: 'Worked on it', supervised: 'Supervised' };
 const BASIS = { profit: '% of profit', value: '% of work value (ex-GST)', fixed: 'Fixed amount' };
 const TABS = [['estimate', 'Estimate'], ['order', 'Work order'], ['daily', 'Work done'], ['report', 'Profit & commission']];
 const TAB_FOR = { enquiry: 'estimate', quoted: 'estimate', approved: 'order', in_progress: 'daily', completed: 'report', cancelled: 'estimate' };
 const blankLine = (kind = 'plant') => ({ kind, product_id: '', name: '', qty: '', unit: 'nos', rate: '' });
-const blankEstimate = (p) => ({ area_sqft: p?.site_area_sqft ?? '', rate_per_sqft: '', planting_cost: '', service_charge: '', other_charge: '', gst_percent: '', discount: '', valid_until: '', notes: '', items: [blankLine()] });
+const blankEstimate = (p) => ({ area_sqft: p?.site_area_sqft ?? '', rate_per_sqft: '', planting_cost: '', service_charge: '', other_charge: '', gst_percent: '', discount: '', valid_until: '', notes: '', terms: '', items: [blankLine()] });
 
 export default function LandscapeProjectDetail() {
   const { id } = useParams();
@@ -40,7 +42,7 @@ export default function LandscapeProjectDetail() {
   const approveM = act((eid) => api.post(`/landscape/estimates/${eid}/approve`));
   const delEstM = act((eid) => api.delete(`/landscape/estimates/${eid}`));
   const startM = act(() => api.post(`/landscape/projects/${id}/start`));
-  const completeM = act((note) => api.post(`/landscape/projects/${id}/complete`, { completion_note: note || null }));
+  const completeM = act(({ note, bill }) => api.post(`/landscape/projects/${id}/complete`, { completion_note: note || null, extra_amount: Number(bill?.extra_amount) || 0, extra_note: bill?.extra_note || null, final_discount: Number(bill?.final_discount) || 0 }));
   const delEntryM = act((eid) => api.delete(`/landscape/entries/${eid}`));
   const delComM = act((cid) => api.delete(`/landscape/commissions/${cid}`));
   const payComM = act((cid) => api.post(`/landscape/commissions/${cid}/pay`));
@@ -64,7 +66,7 @@ export default function LandscapeProjectDetail() {
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">{p.title}</h1>
             <p className="text-sm text-muted">{p.project_no} · {p.service} · {p.location}</p>
-            <p className="text-sm text-muted">{p.customer_name || 'No customer'}{p.customer_phone ? ` · ${p.customer_phone}` : ''}{p.site_address ? ` · ${p.site_address}` : ''}{p.site_area_sqft ? ` · ${p.site_area_sqft} sq ft` : ''}</p>
+            <p className="text-sm text-muted">{p.customer_name || 'No customer'}{p.customer_phone ? ` · ${p.customer_phone}` : ''}{p.site_address ? ` · ${p.site_address}` : ''}{p.site_area_sqft ? ` · ${formatArea(p.site_area_sqft)}` : ''}</p>
           </div>
           <Badge tone={STATUS_TONE[p.status] ?? 'default'}>{STATUS_LABEL[p.status] ?? p.status}</Badge>
         </div>
@@ -72,6 +74,7 @@ export default function LandscapeProjectDetail() {
 
       <Stepper status={p.status} />
       <Kpis d={d} live={live} />
+      <EnquiryCard d={d} id={id} put={put} fail={fail} closed={closed} />
       <NextStep d={d} live={live} ctx={ctx} busy={sendM.isPending || approveM.isPending}
         onMake={() => { go('estimate'); setNewSignal((n) => n + 1); }} onSend={() => sendM.mutate(live.id)} onApprove={() => approveAsk(live)} onGo={go} onFinish={() => { go('daily'); setFinishOpen(true); }} />
 
@@ -87,16 +90,59 @@ export default function LandscapeProjectDetail() {
           onDelete={async (e) => { if (await confirm({ title: 'Delete this draft?', message: e.estimate_no, confirmLabel: 'Delete' })) delEstM.mutate(e.id); }} busy={sendM.isPending || approveM.isPending} />
       )}
       {tab === 'order' && <OrderTab d={d} id={id} approved={approved} put={put} fail={fail} ctx={ctx} onStart={() => startM.mutate()} />}
-      {tab === 'daily' && <DailyTab finishOpen={finishOpen} setFinishOpen={setFinishOpen} d={d} onDelete={(e) => delEntryM.mutate(e.id)} onComplete={(note) => completeM.mutate(note)} />}
+      {tab === 'daily' && <DailyTab finishOpen={finishOpen} setFinishOpen={setFinishOpen} d={d} onDelete={(e) => delEntryM.mutate(e.id)} onComplete={(note, bill) => completeM.mutate({ note, bill })} put={put} fail={fail} ctx={ctx} />}
       {tab === 'report' && <ReportTab d={d} id={id} put={put} fail={fail} ctx={ctx} onDeleteCom={(c) => delComM.mutate(c.id)} onPay={(c) => payComM.mutate(c.id)} />}
     </div>
+  );
+}
+
+/** What the customer asked for at the enquiry, with the 2D / 3D plan pictures. */
+function EnquiryCard({ d, id, put, fail, closed }) {
+  const p = d.project;
+  const uploadM = useMutation({
+    mutationFn: (file) => { const fd = new FormData(); fd.append('file', file); return api.post(`/landscape/projects/${id}/plan-files`, fd, { headers: { 'Content-Type': 'multipart/form-data' } }); },
+    onSuccess: put, onError: fail,
+  });
+  const removeM = useMutation({ mutationFn: (path) => api.delete(`/landscape/projects/${id}/plan-files`, { data: { path } }), onSuccess: put, onError: fail });
+  const files = p.plan_files ?? [];
+  const nothing = !p.lead_source && (!p.plan_type || p.plan_type === 'none') && !p.requirements && !p.items_needed && !files.length;
+  if (nothing && (closed || !d.can.manage)) return null;
+  return (
+    <Card className="p-4">
+      <div className="mb-2 text-sm font-semibold">Enquiry details</div>
+      <div className="grid gap-3 text-sm sm:grid-cols-2">
+        <div><div className="microlabel text-faint">Lead source</div>{p.lead_source || '—'}</div>
+        <div><div className="microlabel text-faint">Plan wanted</div>{p.plan_type_label || 'No plan'}</div>
+        <div className="sm:col-span-2"><div className="microlabel text-faint">Customer requirement</div><div className="whitespace-pre-line">{p.requirements || '—'}</div></div>
+        <div className="sm:col-span-2"><div className="microlabel text-faint">Plants / items asked for</div><div className="whitespace-pre-line">{p.items_needed || '—'}</div></div>
+      </div>
+      <div className="mt-3">
+        <div className="microlabel mb-1 text-faint">Plan pictures (2D / 3D) and files</div>
+        <div className="flex flex-wrap gap-2">
+          {files.map((f) => (
+            <div key={f.path} className="flex items-center gap-2 rounded-lg border border-line px-2 py-1 text-xs">
+              <a href={f.url} target="_blank" rel="noreferrer" className="max-w-[200px] truncate text-leaf hover:underline">{f.name}</a>
+              {d.can.manage && !closed && <button type="button" aria-label="Remove file" className="text-muted hover:text-danger" disabled={removeM.isPending} onClick={() => removeM.mutate(f.path)}>×</button>}
+            </div>
+          ))}
+          {!files.length && <span className="text-xs text-muted">None added yet.</span>}
+        </div>
+        {d.can.manage && !closed && (
+          <label className="mt-2 inline-flex cursor-pointer items-center gap-1 rounded-xl border border-line px-3 py-1.5 text-xs font-medium hover:bg-paper">
+            <PlusIcon className="size-4" /> {uploadM.isPending ? 'Uploading…' : 'Add picture or PDF'}
+            <input type="file" accept="image/*,application/pdf" className="hidden" disabled={uploadM.isPending} onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadM.mutate(f); e.target.value = ''; }} />
+          </label>
+        )}
+      </div>
+    </Card>
   );
 }
 
 function Kpis({ d, live }) {
   const p = d.project;
   const value = d.report?.contract_value || live?.total || p.quoted_amount || 0;
-  const items = [['Job value', formatCurrency(value)], ['Advance received', formatCurrency(p.advance_received)], ['Balance to collect', formatCurrency(value - p.advance_received)]];
+  const received = d.report?.advance_received ?? p.advance_received;
+  const items = [['Job value', formatCurrency(value)], ['Received so far', formatCurrency(received)], ['Balance to collect', formatCurrency(value - received)]];
   if (d.can.finance && p.approved_estimate_id) items.push(['Cost so far', formatCurrency(d.report?.actual_cost)], ['Profit so far', formatCurrency(d.report?.profit)]);
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -121,11 +167,14 @@ function NextStep({ d, live, ctx, busy, onMake, onSend, onApprove, onGo, onFinis
     title = 'Work is running'; hint = 'Enter each day on the Daily work sheet. Press Work finished when the job is done.';
     actions = can && <><Lnk to={dailyLink}><PlusIcon className="size-4" /> Enter today&apos;s work</Lnk><Btn variant="outline" onClick={onFinish}>Work finished</Btn></>;
   } else if (p.status === 'approved') {
-    title = 'Estimate approved — work order ready'; hint = 'Print the work order for the client to sign, then start the work.';
-    actions = <><Btn variant="outline" onClick={() => onGo('order')}>Open work order</Btn>{can && <Lnk to={dailyLink}><PlayIcon className="size-4" /> Start work — enter day 1</Lnk>}</>;
+    title = 'Estimate approved — work order ready'; hint = p.signed_at ? 'The customer has signed. You can start the work.' : 'Print the work order, get the customer\'s signature, tick "customer signed", then start the work.';
+    actions = <><Btn variant="outline" onClick={() => onGo('order')}>{p.signed_at ? 'Open work order' : 'Print work order / tick signed'}</Btn>{can && p.signed_at && <Lnk to={dailyLink}><PlayIcon className="size-4" /> Start work — enter day 1</Lnk>}</>;
   } else if (!live) {
     title = 'Step 1 — Price the job'; hint = 'Make an estimate: area, plants and charges.';
     actions = can && <Btn onClick={onMake}><PlusIcon className="size-4" /> Make estimate</Btn>;
+  } else if (live.status === 'rejected') {
+    title = `The client rejected ${live.estimate_no}`; hint = live.reject_reason ? `Reason: ${live.reject_reason}. Make a new revision with a changed price and send it again, or cancel the project.` : 'Make a new revision with a changed price and send it again, or cancel the project.';
+    actions = <Btn onClick={() => onGo('estimate')}>Open estimate / revise</Btn>;
   } else if (live.status === 'draft') {
     title = `Step 2 — Send ${live.estimate_no} to the client`; hint = 'Print it or send it on WhatsApp. You can still edit this draft.';
     actions = <><Btn variant="outline" onClick={() => printLandscapeEstimate({ ...ctx, estimate: live })}><PrinterIcon className="size-4" /> Print</Btn>{can && <Btn disabled={busy} onClick={onSend}><ChatBubbleLeftRightIcon className="size-4" /> Send on WhatsApp</Btn>}{can && <Btn variant="outline" disabled={busy} onClick={onApprove}>Client already agreed</Btn>}</>;
@@ -165,9 +214,14 @@ function EstimateTab({ newSignal, d, id, closed, locked, put, fail, ctx, onSend,
   const [errors, setErrors] = useState({});
   const ests = (d.estimates ?? []).filter((e) => e.status !== 'superseded'); // one estimate per project
   const canEdit = d.can.manage && !closed;
+  const [rejecting, setRejecting] = useState(null);
+  const [reason, setReason] = useState('');
+  const reviseM = useMutation({ mutationFn: (eid) => api.post(`/landscape/estimates/${eid}/revise`), onSuccess: put, onError: fail });
+  const rejectM = useMutation({ mutationFn: (eid) => api.post(`/landscape/estimates/${eid}/reject`, { reason: reason || null }), onSuccess: (res) => { put(res); setRejecting(null); }, onError: fail });
+  const older = (d.estimates ?? []).filter((e) => e.status === 'superseded');
 
   const openNew = () => { setErrors({}); setEditing(ests[0]?.id ?? null); setForm(ests[0] ? fromEstimate(ests[0], d.project) : blankEstimate(d.project)); };
-  const fromEstimate = (e, p) => ({ ...blankEstimate(p), ...Object.fromEntries(['area_sqft', 'rate_per_sqft', 'planting_cost', 'service_charge', 'other_charge', 'gst_percent', 'discount', 'valid_until', 'notes'].map((k) => [k, e[k] ?? ''])), items: e.items.length ? e.items.map((i) => ({ kind: i.kind, product_id: i.product_id ?? '', name: i.name, qty: i.qty, unit: i.unit ?? '', rate: i.rate })) : [blankLine()] });
+  const fromEstimate = (e, p) => ({ ...blankEstimate(p), ...Object.fromEntries(['area_sqft', 'rate_per_sqft', 'planting_cost', 'service_charge', 'other_charge', 'gst_percent', 'discount', 'valid_until', 'notes', 'terms'].map((k) => [k, e[k] ?? ''])), items: e.items.length ? e.items.map((i) => ({ kind: i.kind, product_id: i.product_id ?? '', name: i.name, qty: i.qty, unit: i.unit ?? '', rate: i.rate })) : [blankLine()] });
   const openEdit = (e) => { setErrors({}); setEditing(e.id); setForm(fromEstimate(e, d.project)); };
 
   useEffect(() => { if (newSignal) openNew(); }, [newSignal]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -189,13 +243,13 @@ function EstimateTab({ newSignal, d, id, closed, locked, put, fail, ctx, onSend,
       </div>
       {ests.length === 0 && <Card className="p-8 text-center text-sm text-muted">No estimate yet. Click <b>Make estimate</b> to price this job.</Card>}
       {ests.map((e, idx) => {
-        const live = e.status !== 'superseded';
+        const live = e.status !== 'superseded' && e.status !== 'rejected';
         return (
           <Card key={e.id} className={classNames('p-4', !live && 'opacity-70')}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{e.estimate_no}</span><Badge tone={EST_TONE[e.status]}>{e.status === 'superseded' ? 'Replaced' : e.status[0].toUpperCase() + e.status.slice(1)}</Badge></div>
-                <div className="text-xs text-muted">Made {formatDate(e.created_at)}{e.sent_at ? ` · sent ${formatDate(e.sent_at)}` : ''}{e.valid_until ? ` · valid until ${formatDate(e.valid_until)}` : ''}</div>
+                <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{e.estimate_no}</span><Badge tone={EST_TONE[e.status]}>{e.status === 'superseded' ? 'Replaced' : e.status[0].toUpperCase() + e.status.slice(1)}</Badge>{e.revision > 1 && <span className="text-xs text-muted">Revision {e.revision}</span>}</div>
+                <div className="text-xs text-muted">Made {formatDate(e.created_at)}{e.sent_at ? ` · sent ${formatDate(e.sent_at)}` : ''}{e.valid_until ? ` · valid until ${formatDate(e.valid_until)}` : ''}{e.status === 'rejected' ? ` · rejected ${formatDate(e.rejected_at)}${e.reject_reason ? ` — ${e.reject_reason}` : ''}` : ''}</div>
               </div>
               <div className="tnum text-xl font-semibold">{formatCurrency(e.total)}</div>
             </div>
@@ -208,11 +262,32 @@ function EstimateTab({ newSignal, d, id, closed, locked, put, fail, ctx, onSend,
               {canEdit && live && e.status !== 'approved' && <Button size="sm" variant="outline" disabled={busy} onClick={() => onSend(e)}><ChatBubbleLeftRightIcon className="size-4" /> {e.status === 'sent' ? 'Send again' : 'Send on WhatsApp'}</Button>}
               {canEdit && !locked && (e.status === 'draft' || e.status === 'sent') && <Button size="sm" variant="outline" onClick={() => openEdit(e)}><PencilSquareIcon className="size-4" /> Edit</Button>}
                             {canEdit && !locked && live && <Button size="sm" disabled={busy} onClick={() => onApprove(e)}><CheckCircleIcon className="size-4" /> Client approved</Button>}
+              {canEdit && !locked && (e.status === 'draft' || e.status === 'sent') && <Button size="sm" variant="outline" onClick={() => { setReason(''); setRejecting(e); }}>Client rejected</Button>}
+              {canEdit && !locked && (e.status === 'sent' || e.status === 'rejected') && <Button size="sm" variant="outline" disabled={reviseM.isPending} onClick={() => reviseM.mutate(e.id)}>Revise price (new revision)</Button>}
               {canEdit && e.status === 'draft' && <Button size="sm" variant="ghost" onClick={() => onDelete(e)}><TrashIcon className="size-4" /> Delete</Button>}
             </div>
           </Card>
         );
       })}
+
+      {older.length > 0 && (
+        <Card className="p-4">
+          <div className="mb-2 text-sm font-semibold">Earlier revisions</div>
+          <div className="space-y-1 text-sm">
+            {older.map((e) => (
+              <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line/50 py-1 last:border-0">
+                <span>{e.estimate_no} · Revision {e.revision} · {formatDate(e.created_at)}{e.rejected_at ? ' · was rejected' : ''}</span>
+                <span className="tnum">{formatCurrency(e.total)}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <Modal open={Boolean(rejecting)} onClose={() => setRejecting(null)} title="Client rejected this quotation"
+        footer={<><Button variant="ghost" size="sm" onClick={() => setRejecting(null)}>Close</Button><Button size="sm" disabled={rejectM.isPending} onClick={() => rejectM.mutate(rejecting.id)}>Mark rejected</Button></>}>
+        <Field label="Reason (optional)"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: price too high" /></Field>
+      </Modal>
 
       <EstimateModal form={form} setForm={setForm} errors={errors} saving={saveM.isPending} title={editing ? 'Edit estimate' : 'New estimate'} onSave={() => saveM.mutate(form)} />
     </div>
@@ -224,7 +299,7 @@ function EstimateBreakdown({ e }) {
   return (
     <div className="mt-2 overflow-x-auto text-sm">
       <table className="w-full min-w-[420px]"><tbody>
-        {f.work > 0 && <Row l={`Work charge — ${e.area_sqft} sq ft × ${formatCurrency(e.rate_per_sqft)}`} v={f.work} />}
+        {f.work > 0 && <Row l={`Work charge — ${formatArea(e.area_sqft)} × ${formatCurrency(e.rate_per_sqft)} per sq ft`} v={f.work} />}
         {e.items.map((i, k) => <Row key={k} l={`${i.name} (${i.kind}) — ${i.qty}${i.unit ? ` ${i.unit}` : ''} × ${formatCurrency(i.rate)}`} v={i.amount} />)}
         {e.planting_cost > 0 && <Row l="Planting cost" v={e.planting_cost} />}
         {e.service_charge > 0 && <Row l="Service charge" v={e.service_charge} />}
@@ -236,6 +311,7 @@ function EstimateBreakdown({ e }) {
       </tbody></table>
       {f.plantCount > 0 && <p className="mt-1 text-xs text-muted">{f.plantCount} plants · plant cost {formatCurrency(f.plantCost)}</p>}
       {e.notes && <p className="mt-2 whitespace-pre-line text-xs text-muted">{e.notes}</p>}
+      {e.terms && <p className="mt-2 whitespace-pre-line text-xs text-muted"><b>Terms &amp; conditions:</b> {e.terms}</p>}
     </div>
   );
 }
@@ -260,7 +336,7 @@ function EstimateModal({ form, setForm, errors, saving, title, onSave }) {
       {form && (
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Field label="Total sq ft"><Input type="number" min="0" step="0.01" value={form.area_sqft} onChange={set('area_sqft')} /></Field>
+            <AreaField label="Total area" sqft={form.area_sqft} onChange={(v) => setForm((x) => ({ ...x, area_sqft: v }))} />
             <Field label="Rate per sq ft (₹)"><Input type="number" min="0" step="0.01" value={form.rate_per_sqft} onChange={set('rate_per_sqft')} /></Field>
             <Field label="Work charge (₹)"><Input readOnly value={f.work.toFixed(2)} /></Field>
             <Field label="Valid until"><Input type="date" value={form.valid_until} onChange={set('valid_until')} /></Field>
@@ -306,12 +382,13 @@ function EstimateModal({ form, setForm, errors, saving, title, onSave }) {
 
             </div>
           </details>
-          <details open={Boolean(Number(form.discount) || form.notes)} className="rounded-xl border border-line/70 p-3">
+          <details open={Boolean(Number(form.discount) || form.notes || form.terms)} className="rounded-xl border border-line/70 p-3">
             <summary className="cursor-pointer text-sm font-semibold">Discount &amp; notes <span className="font-normal text-muted">(optional)</span></summary>
             <div className="mt-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Discount (₹) — taken off the total after GST" error={err('discount') || (f.overDiscount ? 'The discount is more than the total.' : '')}><Input type="number" min="0" step="0.01" value={form.discount} onChange={set('discount')} /></Field>
             <Field label="Notes for the client"><Textarea rows={2} value={form.notes} onChange={set('notes')} placeholder="Scope, plant guarantee, payment terms…" /></Field>
+            <Field label="Terms & conditions (printed and sent with the quotation)"><Textarea rows={3} value={form.terms} onChange={set('terms')} placeholder="50% advance, balance on completion. Plants guaranteed with proper care…" /></Field>
           </div>
 
             </div>
@@ -345,6 +422,7 @@ function OrderTab({ d, id, approved, put, fail, ctx, onStart }) {
   const editable = d.can.manage && p.status !== 'completed' && p.status !== 'cancelled';
   return (
     <div className="space-y-4">
+      <SignCard d={d} put={put} fail={fail} />
       <Card className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><div className="text-lg font-semibold">Work order {p.work_order_no}</div><div className="text-xs text-muted">Dated {formatDate(p.work_order_date)} · from estimate {approved.estimate_no}</div></div>
@@ -362,7 +440,8 @@ function OrderTab({ d, id, approved, put, fail, ctx, onStart }) {
         <div className="mt-4 flex flex-wrap gap-2">
           {editable && <Button size="sm" variant="outline" disabled={saveM.isPending || !f} onClick={() => saveM.mutate()}>Save changes</Button>}
           <Button size="sm" variant="outline" onClick={() => printLandscapeWorkOrder({ ...ctx, estimate: approved, project: { ...p, ...form, advance_received: Number(form.advance_received) || 0 } })}><PrinterIcon className="size-4" /> Print for client to sign</Button>
-          {d.can.manage && ['approved', 'in_progress'].includes(p.status) && <Link to={`/landscape/daily?project=${p.id}&location=${p.location_id ?? ''}`} className="inline-flex h-9 items-center gap-1 rounded-xl bg-leaf px-3 text-sm font-medium text-white hover:bg-leaf-hover"><PlayIcon className="size-4" /> {p.status === 'approved' ? 'Start work — enter day 1' : 'Enter today\'s work'}</Link>}
+          {d.can.manage && p.status === 'approved' && !p.signed_at && <span className="self-center text-xs text-warning">Tick &quot;customer signed&quot; above to start the work.</span>}
+          {d.can.manage && ['approved', 'in_progress'].includes(p.status) && (p.signed_at || p.status === 'in_progress') && <Link to={`/landscape/daily?project=${p.id}&location=${p.location_id ?? ''}`} className="inline-flex h-9 items-center gap-1 rounded-xl bg-leaf px-3 text-sm font-medium text-white hover:bg-leaf-hover"><PlayIcon className="size-4" /> {p.status === 'approved' ? 'Start work — enter day 1' : 'Enter today\'s work'}</Link>}
         </div>
         {f && <p className="mt-2 text-xs text-warning">Save your changes first.</p>}
       </Card>
@@ -372,8 +451,9 @@ function OrderTab({ d, id, approved, put, fail, ctx, onStart }) {
 
 // ───────────────────────── Daily work ─────────────────────────
 // Entered once, on the Daily work sheet (all sites of the day). This tab shows what it brought to this job.
-function DailyTab({ finishOpen, setFinishOpen, d, onDelete, onComplete }) {
+function DailyTab({ finishOpen, setFinishOpen, d, onDelete, onComplete, put, fail, ctx }) {
   const p = d.project;
+  const [bill, setBill] = useState({ extra_amount: p.extra_amount || '', extra_note: p.extra_note || '', final_discount: p.final_discount || '' });
   const confirm = useConfirm();
   const [doneNote, setDoneNote] = useState(null);
   const done = finishOpen ? (doneNote ?? '') : null;
@@ -398,6 +478,10 @@ function DailyTab({ finishOpen, setFinishOpen, d, onDelete, onComplete }) {
         )}
       </div>
       {!working && p.status !== 'completed' && <Card className="p-4 text-sm text-muted">Approve an estimate first. The work starts when you save the first day&apos;s sheet.</Card>}
+      {p.approved_estimate_id && <ChangeHistoryCard d={d} put={put} fail={fail} />}
+      {p.approved_estimate_id && <PlantsCard d={d} put={put} fail={fail} ctx={ctx} />}
+      {p.approved_estimate_id && <PaymentsCard d={d} put={put} fail={fail} ctx={ctx} />}
+      {p.approved_estimate_id && <PettyCashCard projectId={p.id} staff={d.staff ?? []} canManage={d.can.manage} />}
       {byDay.length === 0 && <Card className="p-8 text-center text-sm text-muted">No work entered yet.</Card>}
       {byDay.map(([day, rows]) => (
         <Card key={day} className="overflow-hidden">
@@ -415,9 +499,10 @@ function DailyTab({ finishOpen, setFinishOpen, d, onDelete, onComplete }) {
         </Card>
       ))}
       <Modal open={done !== null} onClose={() => setDone(null)} title="Finish this work?"
-        footer={<><Button variant="ghost" size="sm" onClick={() => setDone(null)}>Not yet</Button><Button size="sm" onClick={() => { onComplete(done); setDone(null); }}>Complete the work</Button></>}>
+        footer={<><Button variant="ghost" size="sm" onClick={() => setDone(null)}>Not yet</Button><Button size="sm" onClick={() => { onComplete(done, bill); setDone(null); }}>Complete the work</Button></>}>
         <p className="mb-3 text-sm text-muted">After this, the report is final and no more daily work can be added to this job.</p>
         <Field label="Completion note (optional)"><Textarea rows={3} value={done ?? ''} onChange={(e) => setDone(e.target.value)} /></Field>
+        <FinalBillFields value={bill} onChange={setBill} report={d.report} />
       </Modal>
     </div>
   );
@@ -457,7 +542,12 @@ function ReportTab({ d, id, put, fail, ctx, onDeleteCom, onPay }) {
         <Card className="p-4">
           <h3 className="mb-2 text-sm font-semibold">Estimate vs actual</h3>
           <table className="w-full text-sm"><tbody>
-            <Row l={`Estimate ${approved?.estimate_no ?? ''} — total agreed`} v={r.contract_value} />
+            <Row l={`Estimate ${approved?.estimate_no ?? ''} — total agreed`} v={r.original_value ?? r.contract_value} />
+            {r.changes_total ? <Row l="Changes during the work" v={r.changes_total} /> : null}
+            {r.extra_amount > 0 && <Row l={`Extra amount${p.extra_note ? ` — ${p.extra_note}` : ''}`} v={r.extra_amount} />}
+            {r.final_discount > 0 && <Row l="Final discount" v={-r.final_discount} />}
+            {r.returns_value > 0 && <Row l="Plants returned" v={-r.returns_value} />}
+            <Row l="Final bill total" v={r.contract_value} bold />
             <Row l="Less GST collected" v={-r.estimate_gst} />
             <Row l="Net revenue" v={r.net_revenue} bold />
             <Row l="Labour (actual)" v={-r.labour} />

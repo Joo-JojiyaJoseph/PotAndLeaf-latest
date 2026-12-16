@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\LandscapeCommission;
 use App\Models\LandscapeEstimate;
+use App\Models\LandscapePayment;
+use App\Models\LandscapePlantMovement;
 use App\Models\LandscapeProject;
 use App\Models\LandscapeWorkEntry;
 use App\Models\User;
@@ -116,8 +118,8 @@ class LandscapeWorkController extends Controller
     {
         $this->allow($request, 'landscape.manage');
         $project = $this->projectOf($request, $landscapeEstimate);
-        if (in_array($landscapeEstimate->status, ['superseded', 'approved'], true)) {
-            throw ValidationException::withMessages(['status' => 'This estimate cannot be sent any more.']);
+        if (in_array($landscapeEstimate->status, ['superseded', 'approved', 'rejected'], true)) {
+            throw ValidationException::withMessages(['status' => $landscapeEstimate->status === 'rejected' ? 'This quotation was rejected. Make a new revision to send again.' : 'This estimate cannot be sent any more.']);
         }
         $to = $project->customer_phone;
         if (! filled($to) && filled($project->customer_id)) {
@@ -131,6 +133,76 @@ class LandscapeWorkController extends Controller
         $this->syncQuote($project);
 
         return $this->ok($this->payload($request, $project->fresh()), 'Estimate sent on WhatsApp.');
+    }
+
+    /** Price talks: a new revision (copy of this one) to change; the old one is kept as "superseded". */
+    public function reviseEstimate(Request $request, LandscapeEstimate $landscapeEstimate): JsonResponse
+    {
+        $this->allow($request, 'landscape.manage');
+        $project = $this->projectOf($request, $landscapeEstimate);
+        $this->assertOpen($project);
+        if ($project->approved_estimate_id || in_array($landscapeEstimate->status, ['approved', 'superseded'], true)) {
+            throw ValidationException::withMessages(['status' => 'Only a sent or rejected quotation can be revised.']);
+        }
+        DB::transaction(function () use ($request, $landscapeEstimate, $project) {
+            $next = (int) LandscapeEstimate::where('project_id', $project->id)->max('revision') + 1;
+            $copy = $landscapeEstimate->replicate(['sent_at', 'approved_at', 'rejected_at', 'reject_reason']);
+            $copy->fill(['revision' => $next, 'status' => 'draft', 'created_by' => $request->user()->id])->save();
+            foreach ($landscapeEstimate->items as $i) {
+                $copy->items()->create($i->only(['kind', 'name', 'product_id', 'qty', 'unit', 'rate', 'amount', 'sort']));
+            }
+            $landscapeEstimate->update(['status' => 'superseded']);
+            $this->syncQuote($project);
+        });
+
+        return $this->created($this->payload($request, $project->fresh()), 'New revision made. Change the prices and send it again.');
+    }
+
+    /** The customer said no to this quotation (kept for the record). */
+    public function rejectEstimate(Request $request, LandscapeEstimate $landscapeEstimate): JsonResponse
+    {
+        $this->allow($request, 'landscape.manage');
+        $project = $this->projectOf($request, $landscapeEstimate);
+        $this->assertOpen($project);
+        if (! in_array($landscapeEstimate->status, ['draft', 'sent'], true)) {
+            throw ValidationException::withMessages(['status' => 'Only a draft or sent quotation can be marked rejected.']);
+        }
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:255']]);
+        $landscapeEstimate->update(['status' => 'rejected', 'rejected_at' => now(), 'reject_reason' => $data['reason'] ?? null]);
+        $this->syncQuote($project);
+
+        return $this->ok($this->payload($request, $project->fresh()), 'Quotation marked rejected. You can revise it or cancel the project.');
+    }
+
+    /** 2D / 3D plan pictures or PDFs for the enquiry. */
+    public function addPlanFile(Request $request, LandscapeProject $landscapeProject): JsonResponse
+    {
+        $this->allow($request, 'landscape.manage');
+        $this->own($request, $landscapeProject);
+        $request->validate(['file' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240']]);
+        $file = $request->file('file');
+        $path = $file->store('uploads/landscape/'.$landscapeProject->id, 'public');
+        $files = $landscapeProject->plan_files ?? [];
+        if (count($files) >= 20) {
+            throw ValidationException::withMessages(['file' => 'Up to 20 plan files per project.']);
+        }
+        $files[] = ['path' => $path, 'url' => \Illuminate\Support\Facades\Storage::disk('public')->url($path), 'name' => $file->getClientOriginalName()];
+        $landscapeProject->update(['plan_files' => $files]);
+
+        return $this->created($this->payload($request, $landscapeProject->fresh()), 'Plan file added.');
+    }
+
+    public function removePlanFile(Request $request, LandscapeProject $landscapeProject): JsonResponse
+    {
+        $this->allow($request, 'landscape.manage');
+        $this->own($request, $landscapeProject);
+        $path = (string) $request->input('path');
+        $files = collect($landscapeProject->plan_files ?? []);
+        abort_unless($files->contains('path', $path), 404);
+        \App\Support\Media\MediaStorage::deleteIfOwned($path);
+        $landscapeProject->update(['plan_files' => $files->reject(fn ($f) => $f['path'] === $path)->values()->all()]);
+
+        return $this->ok($this->payload($request, $landscapeProject->fresh()), 'Plan file removed.');
     }
 
     public function approveEstimate(Request $request, LandscapeEstimate $landscapeEstimate): JsonResponse
@@ -191,6 +263,9 @@ class LandscapeWorkController extends Controller
         if ($landscapeProject->status !== 'approved') {
             throw ValidationException::withMessages(['status' => 'Only an approved project can be started.']);
         }
+        if (! $landscapeProject->signed_at) {
+            throw ValidationException::withMessages(['status' => 'Tick "Customer signed the work order" first. The work starts after the customer signs the paper copy.']);
+        }
         $landscapeProject->update(['status' => 'in_progress', 'start_date' => $landscapeProject->start_date ?: now()->toDateString()]);
 
         return $this->ok($this->payload($request, $landscapeProject->fresh()), 'Work started. Add each day’s labour and expenses.');
@@ -204,9 +279,111 @@ class LandscapeWorkController extends Controller
             throw ValidationException::withMessages(['status' => 'Only a project in progress can be completed.']);
         }
         $data = $request->validate(['completion_note' => ['nullable', 'string', 'max:2000']]);
+        $extras = app(LandscapeExtrasController::class)->finalBillData($request);
+        if ($extras) {
+            $landscapeProject->update($extras);
+            $landscapeProject->refresh();
+        }
         $landscapeProject->update(['status' => 'completed', 'completed_at' => now(), 'end_date' => now()->toDateString(), 'completion_note' => $data['completion_note'] ?? null]);
+        $sent = $this->notifyCompleted($landscapeProject->fresh());
 
-        return $this->ok($this->payload($request, $landscapeProject->fresh()), 'Work completed. The report is ready.');
+        return $this->ok($this->payload($request, $landscapeProject->fresh()), 'Work completed. The report is ready.'.($sent ? ' '.$sent : ''));
+    }
+
+    /**
+     * On completion: the final bill goes to the CUSTOMER's WhatsApp, and the profit statement goes only to the
+     * owner / manager numbers saved in Settings (never to the customer). A WhatsApp failure never blocks the work.
+     */
+    private function notifyCompleted(LandscapeProject $p): string
+    {
+        $settings = app(\App\Services\SettingsService::class);
+        if ($settings->get($p->company_id, 'whatsapp_enabled') !== '1') {
+            return '';
+        }
+        $wa = app(\App\Services\WhatsApp\WhatsAppService::class);
+        $company = \App\Models\Company::query()->whereKey($p->company_id)->value('name');
+        $report = $this->report($p);
+        $m = fn ($n) => '₹'.number_format((float) $n, 2);
+        $log = function (string $type, string $phone, string $text, array $res) use ($p) {
+            \App\Models\WhatsAppMessageLog::create([
+                'company_id' => $p->company_id, 'recipient_type' => $type === 'landscape_bill' ? 'customer' : 'management', 'recipient_id' => (string) $p->id,
+                'recipient_phone' => $phone, 'message_type' => $type, 'message' => $text, 'status' => $res['success'] ? 'sent' : 'failed',
+                'error' => $res['success'] ? null : ($res['message'] ?? 'Send failed'), 'business_date' => now()->toDateString(), 'sent_at' => $res['success'] ? now() : null,
+            ]);
+        };
+        $notes = [];
+
+        // 1) Final bill to the customer.
+        if ($settings->get($p->company_id, 'landscape_whatsapp_on_complete') === '1') {
+            $to = $p->customer_phone;
+            if (! filled($to) && filled($p->customer_id)) {
+                $to = \App\Models\Customer::query()->whereKey($p->customer_id)->value('whatsapp') ?: \App\Models\Customer::query()->whereKey($p->customer_id)->value('phone');
+            }
+            if (filled($to)) {
+                $lines = ["*Work completed — {$p->project_no}*", $company, "Work: {$p->title}", ''];
+                $lines[] = 'Work value: '.$m($report['estimate_subtotal'] ?? 0);
+                if (($report['estimate_gst'] ?? 0) > 0) {
+                    $lines[] = 'GST: '.$m($report['estimate_gst']);
+                }
+                if (($report['estimate_discount'] ?? 0) > 0) {
+                    $lines[] = 'Discount: −'.$m($report['estimate_discount']);
+                }
+                if (($report['changes_total'] ?? 0) != 0) {
+                    $lines[] = 'Changes during the work: '.(($report['changes_total'] ?? 0) > 0 ? '+' : '−').$m(abs($report['changes_total']));
+                }
+                if (($report['extra_amount'] ?? 0) > 0) {
+                    $lines[] = 'Extra amount'.(filled($p->extra_note) ? " ({$p->extra_note})" : '').': +'.$m($report['extra_amount']);
+                }
+                if (($report['final_discount'] ?? 0) > 0) {
+                    $lines[] = 'Discount: −'.$m($report['final_discount']);
+                }
+                if (($report['returns_value'] ?? 0) > 0) {
+                    $lines[] = 'Plants returned: −'.$m($report['returns_value']);
+                }
+                $lines[] = '*Total: '.$m($report['contract_value']).'*';
+                $lines[] = 'Advance received: '.$m($report['advance_received']);
+                $lines[] = '*Balance to pay: '.$m($report['balance_due']).'*';
+                $lines[] = '';
+                $lines[] = 'Thank you for choosing us.';
+                $text = implode("\n", $lines);
+                $res = $wa->sendMessage($to, $text);
+                $log('landscape_bill', (string) $to, $text, $res);
+                $notes[] = $res['success'] ? 'Final bill sent to the customer on WhatsApp.' : 'Final bill could not be sent: '.($res['message'] ?? 'error');
+            } else {
+                $notes[] = 'No customer phone saved, so the bill was not sent on WhatsApp.';
+            }
+        }
+
+        // 2) Profit statement to the owner / manager numbers.
+        $phones = collect(preg_split('/[,;\s]+/', (string) $settings->get($p->company_id, 'landscape_report_whatsapp_phones')))->filter(fn ($x) => strlen(preg_replace('/\D/', '', (string) $x)) >= 10)->unique()->values();
+        if ($phones->isNotEmpty()) {
+            $lines = ["*Landscape profit statement — {$p->project_no}*", $company, "Work: {$p->title}".($p->customer_name ? " ({$p->customer_name})" : ''), ''];
+            $lines[] = 'Income (without GST): '.$m($report['net_revenue']);
+            $lines[] = 'Labour: '.$m($report['labour']);
+            foreach ($report['expense_by_category'] as $cat => $amt) {
+                $lines[] = ucfirst((string) $cat).': '.$m($amt);
+            }
+            $lines[] = '*Total cost: '.$m($report['actual_cost']).'*';
+            $lines[] = '*Profit: '.$m($report['profit']).($report['margin_percent'] !== null ? " ({$report['margin_percent']}%)" : '').'*';
+            if (($report['commission'] ?? 0) > 0) {
+                $lines[] = 'Staff commission: '.$m($report['commission']);
+                $lines[] = 'Profit after commission: '.$m($report['profit_after_commission']);
+            }
+            $lines[] = "Work days: {$report['work_days']}";
+            $text = implode("\n", $lines);
+            $ok = 0;
+            foreach ($phones as $ph) {
+                $res = $wa->sendMessage($ph, $text);
+                $log('landscape_profit', $ph, $text, $res);
+                $ok += $res['success'] ? 1 : 0;
+            }
+            $notes[] = "Profit statement sent to {$ok} of {$phones->count()} management number(s).";
+        }
+        if ($notes) {
+            $p->update(['report_sent_at' => now()]);
+        }
+
+        return implode(' ', $notes);
     }
 
     // ───────── Daily labour and expenses ─────────
@@ -228,6 +405,7 @@ class LandscapeWorkController extends Controller
         $project = LandscapeProject::findOrFail($landscapeWorkEntry->project_id);
         $this->own($request, $project);
         $this->assertWorking($project);
+        $this->assertNotFromPlants($landscapeWorkEntry);
         $landscapeWorkEntry->update($this->validatedEntry($request));
 
         return $this->ok($this->payload($request, $project->fresh()), 'Entry updated.');
@@ -239,6 +417,7 @@ class LandscapeWorkController extends Controller
         $project = LandscapeProject::findOrFail($landscapeWorkEntry->project_id);
         $this->own($request, $project);
         $this->assertWorking($project);
+        $this->assertNotFromPlants($landscapeWorkEntry);
         $landscapeWorkEntry->delete();
 
         return $this->ok($this->payload($request, $project->fresh()), 'Entry removed.');
@@ -319,7 +498,12 @@ class LandscapeWorkController extends Controller
             'products' => \App\Models\Product::query()->forCompany($companyId)->where('status', 'active')->with('unit:id,short_name,name')->orderBy('name')->get(['id', 'sku', 'name', 'retail_price', 'cost_price', 'current_stock', 'unit_id', 'images'])
                 ->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'sku' => $x->sku, 'unit' => $x->unit?->short_name ?: $x->unit?->name, 'rate' => (float) $x->retail_price, 'stock' => (float) $x->current_stock, 'image' => \App\Support\Media\MediaUrl::resolveMany($x->images ?? [])[0] ?? null])->values(),
             'expense_categories' => collect(self::EXPENSE_CATEGORIES)->map(fn ($l, $k) => ['value' => $k, 'label' => $l])->values(),
-            'can'      => ['manage' => $request->user()->hasPermission('landscape.manage', $companyId), 'finance' => $finance],
+            'changes'  => $p->changes()->orderByDesc('created_at')->orderByDesc('id')->get()->map(fn ($c) => $this->changeRow($c))->values(),
+            'payments' => LandscapePayment::where('project_id', $p->id)->orderByDesc('paid_on')->orderByDesc('created_at')->get()->map(fn ($x) => ['id' => $x->id, 'amount' => (float) $x->amount, 'mode' => $x->mode, 'paid_on' => $x->paid_on->toDateString(), 'note' => $x->note, 'status' => $x->status])->values(),
+            'movements' => LandscapePlantMovement::where('project_id', $p->id)->orderByDesc('moved_on')->orderByDesc('created_at')->get()->map(fn ($x) => $this->movementRow($x))->values(),
+            'petty_cash' => \App\Models\LandscapePettyCash::where('company_id', $companyId)->where('project_id', $p->id)->orderByDesc('given_on')->get()->map(fn ($x) => app(LandscapeExtrasController::class)->pettyRow($x))->values(),
+            'branches' => \App\Models\Location::forCompany($companyId)->where('is_active', true)->orderBy('name')->get(['id', 'name'])->map(fn ($l) => ['id' => $l->id, 'name' => $l->name])->values(),
+            'can'      => ['manage' => $request->user()->hasPermission('landscape.manage', $companyId), 'finance' => $finance, 'approve_return' => $request->user()->hasPermission('landscape.approve_return', $companyId)],
             'staff'    => User::query()->companyMembers($companyId, 'active')->orderBy('name')->get()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
         ];
         $report = $this->report($p);
@@ -341,7 +525,15 @@ class LandscapeWorkController extends Controller
         $expense = (float) $entries->where('type', 'expense')->sum('amount');
         $byCategory = $entries->where('type', 'expense')->groupBy(fn ($e) => $e->category ?: 'other')->map(fn ($g) => round((float) $g->sum('amount'), 2));
 
-        $value = $approved ? (float) $approved->total : 0.0;
+        $original = $approved ? (float) $approved->total : 0.0;
+        $changesTotal = round((float) $p->changes()->sum('price_effect'), 2);
+        $returnsValue = round((float) LandscapePlantMovement::where('project_id', $p->id)->where('type', 'return')->where('status', 'done')->sum('amount'), 2);
+        $paymentsTotal = round((float) LandscapePayment::where('project_id', $p->id)->where('status', 'received')->sum('amount'), 2);
+        $extra = (float) $p->extra_amount;
+        $finalDiscount = (float) $p->final_discount;
+        // What the customer is billed: the approved estimate, every change made during the work, the extra amount,
+        // less the final discount and the plants taken back.
+        $value = $approved ? max(0.0, round($original + $changesTotal + $extra - $finalDiscount - $returnsValue, 2)) : 0.0;
         $before = $approved ? (float) $approved->subtotal + (float) $approved->gst_amount : 0.0;
         // GST collected is not income. The discount is on the total, so it reduces the GST share in proportion.
         $gst = ($approved && $before > 0) ? round((float) $approved->gst_amount * $value / $before, 2) : 0.0;
@@ -368,8 +560,9 @@ class LandscapeWorkController extends Controller
         $commissionTotal = round($paid + $pending, 2);
 
         return [
-            'estimate_total' => $value, 'estimate_subtotal' => $approved ? (float) $approved->subtotal : 0.0, 'estimate_gst' => $gst, 'estimate_discount' => $approved ? (float) $approved->discount : 0.0,
-            'contract_value' => $value, 'net_revenue' => $net, 'advance_received' => (float) $p->advance_received, 'balance_due' => round($value - (float) $p->advance_received, 2),
+            'estimate_total' => $original, 'original_value' => $original, 'changes_total' => $changesTotal, 'extra_amount' => $extra, 'final_discount' => $finalDiscount, 'returns_value' => $returnsValue, 'payments_total' => $paymentsTotal,
+            'estimate_subtotal' => $approved ? (float) $approved->subtotal : 0.0, 'estimate_gst' => $gst, 'estimate_discount' => $approved ? (float) $approved->discount : 0.0,
+            'contract_value' => $value, 'net_revenue' => $net, 'advance_received' => round((float) $p->advance_received + $paymentsTotal, 2), 'balance_due' => round($value - (float) $p->advance_received - $paymentsTotal, 2),
             'labour' => round($labour, 2), 'expenses' => round($expense, 2), 'expense_by_category' => $byCategory, 'actual_cost' => $cost,
             'profit' => $profit, 'margin_percent' => $net > 0 ? round($profit / $net * 100, 1) : null,
             'commission' => $commissionTotal, 'profit_after_commission' => round($profit - $commissionTotal, 2),
@@ -401,6 +594,7 @@ class LandscapeWorkController extends Controller
             'discount'       => ['nullable', 'numeric', 'min:0'],
             'valid_until'    => ['nullable', 'date'],
             'notes'          => ['nullable', 'string', 'max:3000'],
+            'terms'          => ['nullable', 'string', 'max:5000'],
             'items'          => ['nullable', 'array', 'max:200'],
             'items.*.kind'   => ['required', Rule::in(['plant', 'material', 'other'])],
             'items.*.name'   => ['required', 'string', 'max:160'],
@@ -441,7 +635,7 @@ class LandscapeWorkController extends Controller
             'planting_cost' => (float) ($d['planting_cost'] ?? 0), 'service_charge' => (float) ($d['service_charge'] ?? 0), 'other_charge' => (float) ($d['other_charge'] ?? 0),
             'gst_percent' => (float) ($d['gst_percent'] ?? 0), 'subtotal' => $subtotal, 'gst_amount' => $gst, 'discount' => $discount,
             'total' => round($subtotal + $gst - $discount, 2),
-            'valid_until' => $d['valid_until'] ?? null, 'notes' => $d['notes'] ?? null,
+            'valid_until' => $d['valid_until'] ?? null, 'notes' => $d['notes'] ?? null, 'terms' => $d['terms'] ?? null,
         ];
     }
 
@@ -484,7 +678,8 @@ class LandscapeWorkController extends Controller
         }
         $lines[] = '';
         if ((float) $e->area_sqft > 0 && (float) $e->rate_per_sqft > 0) {
-            $lines[] = "Area {$e->area_sqft} sq ft × {$m($e->rate_per_sqft)} = {$m($e->area_sqft * $e->rate_per_sqft)}";
+            $sqm = round((float) $e->area_sqft * LandscapeExtrasController::SQM_PER_SQFT, 2);
+            $lines[] = "Area {$sqm} sq m (".(float) $e->area_sqft." sq ft) × {$m($e->rate_per_sqft)} per sq ft = {$m($e->area_sqft * $e->rate_per_sqft)}";
         }
         $plants = $e->items->where('kind', 'plant');
         if ($plants->count()) {
@@ -509,6 +704,12 @@ class LandscapeWorkController extends Controller
         if ($e->valid_until) {
             $lines[] = 'Valid until '.$e->valid_until->format('d M Y');
         }
+        if (filled($e->terms)) {
+            $lines[] = '';
+            $lines[] = '*Terms & conditions*';
+            $lines[] = trim($e->terms);
+        }
+        $lines[] = '';
         $lines[] = 'Reply to confirm and we will prepare the work order.';
 
         return implode("\n", $lines);
@@ -571,6 +772,19 @@ class LandscapeWorkController extends Controller
         ];
     }
 
+    private function assertNotFromPlants(LandscapeWorkEntry $e): void
+    {
+        if (filled($e->movement_id) || filled($e->petty_spend_id)) {
+            throw ValidationException::withMessages(['entry' => 'This line comes from a plant issue, a plant return or a petty-cash spend. Change it from there.']);
+        }
+    }
+
+    /** What the customer is billed right now: approved estimate, changes, extra amount, discount, less plants returned. */
+    public function currentValue(LandscapeProject $p): float
+    {
+        return (float) $this->report($p)['contract_value'];
+    }
+
     private function assertOpen(LandscapeProject $p): void
     {
         if (in_array($p->status, ['completed', 'cancelled'], true)) {
@@ -614,6 +828,9 @@ class LandscapeWorkController extends Controller
             'visit_date' => optional($p->visit_date)->toDateString(), 'start_date' => optional($p->start_date)->toDateString(), 'end_date' => optional($p->end_date)->toDateString(),
             'quoted_amount' => (float) $p->quoted_amount, 'advance_received' => (float) $p->advance_received, 'status' => $p->status, 'notes' => $p->notes,
             'work_order_no' => $p->work_order_no, 'work_order_date' => optional($p->work_order_date)->toDateString(), 'work_order_terms' => $p->work_order_terms,
+            'lead_source' => $p->lead_source, 'plan_type' => $p->plan_type ?: 'none', 'plan_type_label' => LandscapeProject::PLAN_TYPES[$p->plan_type ?: 'none'] ?? '', 'requirements' => $p->requirements, 'items_needed' => $p->items_needed, 'plan_files' => array_values($p->plan_files ?? []),
+            'report_sent_at' => optional($p->report_sent_at)->toDateTimeString(),
+            'signed_at' => optional($p->signed_at)->toDateTimeString(), 'extra_amount' => (float) $p->extra_amount, 'extra_note' => $p->extra_note, 'final_discount' => (float) $p->final_discount,
             'approved_estimate_id' => $p->approved_estimate_id, 'completed_at' => optional($p->completed_at)->toDateString(), 'completion_note' => $p->completion_note,
         ];
     }
@@ -626,7 +843,7 @@ class LandscapeWorkController extends Controller
             'area_sqft' => (float) $e->area_sqft, 'rate_per_sqft' => (float) $e->rate_per_sqft,
             'planting_cost' => (float) $e->planting_cost, 'service_charge' => (float) $e->service_charge, 'other_charge' => (float) $e->other_charge,
             'gst_percent' => (float) $e->gst_percent, 'subtotal' => (float) $e->subtotal, 'gst_amount' => (float) $e->gst_amount, 'discount' => (float) $e->discount, 'total' => (float) $e->total,
-            'valid_until' => optional($e->valid_until)->toDateString(), 'notes' => $e->notes, 'sent_at' => optional($e->sent_at)->toDateTimeString(), 'created_at' => optional($e->created_at)->toDateString(),
+            'valid_until' => optional($e->valid_until)->toDateString(), 'notes' => $e->notes, 'terms' => $e->terms, 'rejected_at' => optional($e->rejected_at)->toDateString(), 'reject_reason' => $e->reject_reason, 'sent_at' => optional($e->sent_at)->toDateTimeString(), 'created_at' => optional($e->created_at)->toDateString(),
             'items' => $e->items->map(fn ($i) => ['kind' => $i->kind, 'name' => $i->name, 'product_id' => $i->product_id, 'qty' => (float) $i->qty, 'unit' => $i->unit, 'rate' => (float) $i->rate, 'amount' => (float) $i->amount])->values(),
         ];
     }
@@ -635,6 +852,31 @@ class LandscapeWorkController extends Controller
     private function entryRow(LandscapeWorkEntry $e): array
     {
         return ['id' => $e->id, 'work_date' => $e->work_date->toDateString(), 'type' => $e->type, 'category' => $e->category, 'name' => $e->name, 'qty' => (float) $e->qty, 'rate' => (float) $e->rate, 'amount' => (float) $e->amount, 'notes' => $e->notes, 'from_daily' => filled($e->statement_id)];
+    }
+
+    /** @return array<string, mixed> */
+    private function changeRow(\App\Models\LandscapeProjectChange $c): array
+    {
+        $who = $c->changed_by ? User::query()->whereKey($c->changed_by)->value('name') : null;
+
+        return [
+            'id' => $c->id, 'kind' => $c->kind, 'item_name' => $c->item_name, 'old_value' => $c->old_value, 'new_value' => $c->new_value,
+            'price_before' => (float) $c->price_before, 'price_effect' => (float) $c->price_effect, 'price_after' => (float) $c->price_after,
+            'reason' => $c->reason, 'changed_by' => $who, 'at' => optional($c->created_at)->toDateTimeString(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function movementRow(LandscapePlantMovement $m): array
+    {
+        return [
+            'id' => $m->id, 'type' => $m->type, 'movement_no' => $m->movement_no, 'product_id' => $m->product_id, 'product_name' => $m->product_name,
+            'qty' => (float) $m->qty, 'bill_rate' => (float) $m->bill_rate, 'amount' => (float) $m->amount, 'location_id' => $m->location_id,
+            'branch' => $m->location_id ? \App\Models\Location::query()->whereKey($m->location_id)->value('name') : null,
+            'moved_on' => $m->moved_on->toDateString(), 'status' => $m->status, 'note' => $m->note, 'reject_reason' => $m->reject_reason,
+            'requested_by' => $m->requested_by ? User::query()->whereKey($m->requested_by)->value('name') : null,
+            'approved_by' => $m->approved_by ? User::query()->whereKey($m->approved_by)->value('name') : null,
+        ];
     }
 
     /** @param array<string, mixed> $report */

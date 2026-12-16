@@ -177,6 +177,9 @@ class LandscapeStatementController extends Controller
             }
             // Starting the daily work is simply entering the first day: an approved job becomes "in progress".
             if ($p->status === 'approved') {
+                if (! $p->signed_at) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['sites' => "Tick \"Customer signed the work order\" on {$p->project_no} before its work starts."]);
+                }
                 $p->update(['status' => 'in_progress', 'start_date' => $p->start_date ?: $st->statement_date->toDateString()]);
             }
             foreach ($site['workers'] ?? [] as $w) {

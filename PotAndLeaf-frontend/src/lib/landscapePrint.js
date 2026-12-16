@@ -1,3 +1,4 @@
+import { formatArea } from './area';
 // Printable landscape documents (estimate, work order, consolidated report) — opens the browser print dialog.
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (v) => '₹' + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -29,11 +30,11 @@ function open(html) {
 }
 
 const client = (p) => `<div class="grid2"><div class="box"><div class="muted">CLIENT</div><b>${esc(p.customer_name || '—')}</b><div class="muted">${esc(p.customer_phone || '')}</div></div>
-  <div class="box"><div class="muted">WORK / SITE</div><b>${esc(p.title)}</b> · ${esc(p.service)}<div class="muted">${esc(p.site_address || '')}${p.site_area_sqft ? ` · ${p.site_area_sqft} sq ft` : ''}</div></div></div>`;
+  <div class="box"><div class="muted">WORK / SITE</div><b>${esc(p.title)}</b> · ${esc(p.service)}<div class="muted">${esc(p.site_address || '')}${p.site_area_sqft ? ` · ${formatArea(p.site_area_sqft)}` : ''}</div></div></div>`;
 
 function sums(e) {
   const rows = [];
-  if (e.area_sqft && e.rate_per_sqft) rows.push([`Work charge — ${e.area_sqft} sq ft × ${money(e.rate_per_sqft)}`, e.area_sqft * e.rate_per_sqft]);
+  if (e.area_sqft && e.rate_per_sqft) rows.push([`Work charge — ${formatArea(e.area_sqft)} × ${money(e.rate_per_sqft)} per sq ft`, e.area_sqft * e.rate_per_sqft]);
   const lines = (e.items ?? []).map((i) => `<tr><td>${esc(i.name)} <span class="muted">(${esc(i.kind)})</span></td><td class="r">${i.qty}${i.unit ? ` ${esc(i.unit)}` : ''}</td><td class="r">${money(i.rate)}</td><td class="r">${money(i.amount)}</td></tr>`).join('');
   const extra = [['Planting cost', e.planting_cost], ['Service charge', e.service_charge], ['Other charges', e.other_charge]].filter(([, v]) => Number(v) > 0);
   return `<table><thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>
@@ -49,6 +50,7 @@ export function printLandscapeEstimate({ company, project, estimate: e }) {
   open(`${header(company, 'ESTIMATE', [`No. ${e.estimate_no}`, `Date ${dt(e.created_at)}`, e.valid_until ? `Valid until ${dt(e.valid_until)}` : ''].filter(Boolean))}
   ${client(project)}${sums(e)}
   ${e.notes ? `<h2>Notes</h2><div class="terms">${esc(e.notes)}</div>` : ''}
+  ${e.terms ? `<h2>Terms &amp; conditions</h2><div class="terms">${esc(e.terms)}</div>` : ''}
   <p class="muted" style="margin-top:16px">This is an estimate, not a tax invoice. Final amount follows any change in area, plants or scope agreed with you.</p>`);
 }
 
@@ -125,4 +127,36 @@ export function printDailyStatement({ company, location, statement: st, blank = 
   w.document.open();
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Daily work statement</title><style>${CSS}${DAILY_CSS}@page{size:A4;margin:8mm}</style></head><body style="padding:6px">${esc(company?.name) ? '' : ''}${body}<script>window.onload=function(){setTimeout(function(){window.print();},300)}</script></body></html>`);
   w.document.close();
+}
+
+// ── Final bill for the customer: the agreed work, every change, extra amount, discount, plants taken back ──
+export function printLandscapeFinalBill({ company, project, estimate: e, report: r, changes, payments }) {
+  const ch = (changes ?? []).slice().reverse().map((c) => `<tr><td>${dt(c.at)}</td><td>${esc(c.item_name || c.kind)}${c.old_value || c.new_value ? ` <span class="muted">(${esc(c.old_value || '—')} → ${esc(c.new_value || '—')})</span>` : ''}</td><td class="r">${c.price_effect >= 0 ? '' : '−'}${money(Math.abs(c.price_effect))}</td></tr>`).join('');
+  const pay = (payments ?? []).filter((x) => x.status === 'received').map((x) => `<tr><td>${dt(x.paid_on)}</td><td>Received (${esc(x.mode)})</td><td class="r">${money(x.amount)}</td></tr>`).join('');
+  const line = (label, v, sign = '') => (Number(v) > 0 ? `<tr><td>${label}</td><td class="r">${sign}${money(v)}</td></tr>` : '');
+  open(`${header(company, 'FINAL BILL', [project.project_no, project.title, project.completed_at ? `Completed ${dt(project.completed_at)}` : `Status ${project.status}`])}
+  ${client(project)}
+  <table class="tot" style="width:100%"><tr><td>Work as agreed — ${esc(e?.estimate_no ?? '')}</td><td class="r">${money(r.original_value ?? r.contract_value)}</td></tr>
+  ${ch ? `<tr><td colspan="2"><b>Changes made during the work</b><table style="margin-top:4px"><tbody>${ch}</tbody></table></td></tr>` : ''}
+  ${line(`Extra amount${project.extra_note ? ` — ${esc(project.extra_note)}` : ''}`, r.extra_amount, '+')}
+  ${line('Discount', r.final_discount, '−')}${line('Plants returned', r.returns_value, '−')}
+  <tr class="grand"><td>Total</td><td class="r">${money(r.contract_value)}</td></tr>
+  ${pay ? `<tr><td colspan="2"><b>Payments received</b><table style="margin-top:4px"><tbody>${pay}</tbody></table></td></tr>` : ''}
+  <tr><td>Received so far</td><td class="r">${money(r.advance_received)}</td></tr>
+  <tr class="grand"><td>Balance to pay</td><td class="r">${money(r.balance_due)}</td></tr></table>
+  <p class="muted" style="margin-top:16px">Thank you for choosing ${esc(company.name)}.</p>`);
+}
+
+// ── Voucher for plants sent to a project (delivery issue) or taken back (return voucher) ──
+export function printPlantVoucher({ company, project, movement: m }) {
+  const isReturn = m.type === 'return';
+  open(`${header(company, isReturn ? 'PLANT RETURN VOUCHER' : 'PLANT DELIVERY ISSUE', [`No. ${m.movement_no}`, `Date ${dt(m.moved_on)}`, project.project_no])}
+  ${client(project)}
+  <table><thead><tr><th>Plant</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Value</th></tr></thead><tbody>
+  <tr><td>${esc(m.product_name)}</td><td class="r">${m.qty}</td><td class="r">${money(m.bill_rate)}</td><td class="r">${money(m.amount)}</td></tr></tbody></table>
+  <div class="grid2" style="margin-top:10px"><div class="box">${isReturn ? 'Returned to branch' : 'Taken from branch'}: <b>${esc(m.branch || '—')}</b></div>
+  <div class="box">Status: <b>${esc(m.status === 'done' ? (isReturn ? 'Approved' : 'Issued') : m.status)}</b>${m.approved_by ? ` · by ${esc(m.approved_by)}` : ''}</div></div>
+  ${m.note ? `<div class="box">${esc(m.note)}</div>` : ''}
+  <p class="muted" style="margin-top:10px">${isReturn ? 'The value of the returned plants is deducted from what the customer owes on this project.' : 'No bill is made at issue. The plants are charged to the project.'}</p>
+  <div class="sign"><div>Received by<br><span class="muted">${esc(project.customer_name || '')}</span></div><div>For ${esc(company.name)}<br><span class="muted">Authorised signatory</span></div></div>`);
 }

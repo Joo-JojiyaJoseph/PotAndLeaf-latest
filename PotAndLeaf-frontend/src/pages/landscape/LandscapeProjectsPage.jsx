@@ -11,10 +11,12 @@ import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Spinner, 
 import useCompanyFilter from '../../hooks/useCompanyFilter';
 import Pagination from '../../components/Pagination';
 import { formatCurrency, formatDate } from '../../lib/format';
+import { formatArea } from '../../lib/area';
+import { AreaField, PettyCashCard } from './LandscapeExtras';
 
 const STATUS_LABEL = { enquiry: 'Enquiry', quoted: 'Quoted', approved: 'Approved', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
 const STATUS_TONE = { enquiry: 'info', quoted: 'warning', approved: 'info', in_progress: 'warning', completed: 'active', cancelled: 'blocked' };
-const blank = () => ({ title: '', location_id: '', customer_id: '', customer_name: '', customer_phone: '', service_type: 'outdoor_landscaping', site_address: '', site_area_sqft: '', visit_date: '', start_date: '', end_date: '', quoted_amount: '', advance_received: '', status: 'enquiry', notes: '' });
+const blank = () => ({ title: '', location_id: '', customer_id: '', customer_name: '', customer_phone: '', service_type: 'outdoor_landscaping', site_address: '', site_area_sqft: '', visit_date: '', start_date: '', end_date: '', quoted_amount: '', advance_received: '', status: 'enquiry', notes: '', lead_source: '', plan_type: 'none', requirements: '', items_needed: '' });
 
 /** Landscaping jobs of the company's landscape division(s). */
 export default function LandscapeProjectsPage() {
@@ -103,6 +105,8 @@ export default function LandscapeProjectsPage() {
 
       {isSuperAdmin && <div className="flex justify-end"><Filter /></div>}
 
+      {!noDivision && <PettyCashCard staff={fd?.staff ?? []} canManage={can('landscape.manage')} />}
+
       <Card className="p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Status">
@@ -135,7 +139,7 @@ export default function LandscapeProjectsPage() {
                 {rows.map((p) => (
                   <tr key={p.id} className="border-b border-line/60 last:border-0 align-top">
                     <td className="px-4 py-2.5"><Link to={`/landscape/${p.id}`} className="font-medium text-leaf hover:underline">{p.title}</Link><div className="tnum text-xs text-muted">{p.company ? `${p.company} · ` : ''}{p.project_no} · {p.location}</div></td>
-                    <td className="px-4 py-2.5"><div>{p.customer_name || '—'}</div><div className="text-xs text-muted">{p.site_address}{p.site_area_sqft ? ` · ${p.site_area_sqft} sq ft` : ''}</div></td>
+                    <td className="px-4 py-2.5"><div>{p.customer_name || '—'}</div><div className="text-xs text-muted">{p.site_address}{p.site_area_sqft ? ` · ${formatArea(p.site_area_sqft)}` : ''}</div></td>
                     <td className="px-4 py-2.5 text-muted">{p.service}</td>
                     <td className="px-4 py-2.5 text-xs text-muted">{p.start_date ? `${formatDate(p.start_date)}${p.end_date ? ` – ${formatDate(p.end_date)}` : ''}` : (p.visit_date ? `Visit ${formatDate(p.visit_date)}` : '—')}</td>
                     <td className="tnum px-4 py-2.5 text-right">{formatCurrency(p.quoted_amount)}</td>
@@ -177,8 +181,17 @@ export default function LandscapeProjectsPage() {
             </Field>
             <Field label="Customer name" error={err('customer_name')}><Input value={form.customer_name} onChange={set('customer_name')} /></Field>
             <Field label="Phone" error={err('customer_phone')}><Input value={form.customer_phone} onChange={set('customer_phone')} /></Field>
-            <Field label="Site area (sq ft)" error={err('site_area_sqft')}><Input type="number" step="0.01" min="0" value={form.site_area_sqft} onChange={set('site_area_sqft')} /></Field>
+            <AreaField label="Site area" error={err('site_area_sqft')} sqft={form.site_area_sqft} onChange={(v) => setForm((x) => ({ ...x, site_area_sqft: v }))} />
             <Field label="Site address" error={err('site_address')} className="sm:col-span-2"><Input value={form.site_address} onChange={set('site_address')} /></Field>
+            <Field label="How did the enquiry come? (lead source)" error={err('lead_source')}>
+              <Input list="lead-sources" value={form.lead_source} onChange={set('lead_source')} placeholder="Walk-in, Instagram, phone, reference…" />
+              <datalist id="lead-sources"><option value="Walk-in" /><option value="Phone call" /><option value="WhatsApp" /><option value="Instagram" /><option value="Facebook" /><option value="Reference" /><option value="Website" /></datalist>
+            </Field>
+            <Field label="Plan wanted by the customer" error={err('plan_type')}>
+              <Select value={form.plan_type} onChange={set('plan_type')}><option value="none">No plan</option><option value="2d">2D plan</option><option value="3d">3D plan</option><option value="both">2D and 3D plan</option></Select>
+            </Field>
+            <Field label="What the customer wants (requirements)" error={err('requirements')} className="sm:col-span-2"><Textarea rows={2} value={form.requirements} onChange={set('requirements')} placeholder="For example: party lawn for 100 guests, walkway, seating corner…" /></Field>
+            <Field label="Plants / items asked for" error={err('items_needed')} className="sm:col-span-2"><Textarea rows={2} value={form.items_needed} onChange={set('items_needed')} placeholder="For example: 10 roses, 10 ixora, 10 mango trees, pebbles…" /></Field>
             <Field label="Site visit date" error={err('visit_date')}><Input type="date" value={form.visit_date} onChange={set('visit_date')} /></Field>
             <Field label="Status" required error={err('status')}>
               <Select value={form.status} onChange={set('status')}>{Object.entries(STATUS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>

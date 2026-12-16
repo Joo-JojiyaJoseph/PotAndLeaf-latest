@@ -9,7 +9,7 @@ class LandscapeEstimate extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['company_id', 'project_id', 'revision', 'estimate_no', 'area_sqft', 'rate_per_sqft', 'planting_cost', 'service_charge', 'other_charge', 'gst_percent', 'subtotal', 'gst_amount', 'discount', 'total', 'status', 'valid_until', 'notes', 'sent_at', 'approved_at', 'created_by'];
+    protected $fillable = ['company_id', 'project_id', 'revision', 'estimate_no', 'area_sqft', 'rate_per_sqft', 'planting_cost', 'service_charge', 'other_charge', 'gst_percent', 'subtotal', 'gst_amount', 'discount', 'total', 'status', 'valid_until', 'notes', 'terms', 'rejected_at', 'reject_reason', 'sent_at', 'approved_at', 'created_by'];
 
     protected function casts(): array
     {

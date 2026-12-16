@@ -53,6 +53,13 @@ const GROUPS = [
     ],
   },
   {
+    title: 'Landscape — WhatsApp when work is completed',
+    keys: [
+      { key: 'landscape_whatsapp_on_complete', label: 'Send the final bill to the customer', type: 'toggle', help: "On: when a landscape work is marked completed, the final bill (total, advance, balance) goes to the customer's WhatsApp automatically." },
+      { key: 'landscape_report_whatsapp_phones', label: 'Profit statement WhatsApp numbers (comma-separated)', type: 'text', help: "Owner, GM and manager numbers that get the profit statement of each completed work. The customer never gets this. Example: 9876543210, 9123456789" },
+    ],
+  },
+  {
     title: 'Rental estimate & terms',
     keys: [
       { key: 'rental_estimate_valid_days', label: 'Estimate valid for (days)', type: 'number', step: '1', help: "How long an estimate given to a customer stays valid. 7 = one week. It is printed on the estimate." },

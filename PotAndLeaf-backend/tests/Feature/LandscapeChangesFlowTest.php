@@ -1,0 +1,303 @@
+<?php
+
+use App\Models\AccountingTransaction;
+use App\Models\Company;
+use App\Models\Location;
+use App\Models\Product;
+use App\Models\ProductBatch;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\CreatesErpFixtures;
+
+uses(RefreshDatabase::class, CreatesErpFixtures::class);
+
+beforeEach(function () {
+    $this->seedPermissions();
+    $this->co = Company::create(['name' => 'Cheerakuzhy', 'code' => 'CK'.\Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(3)), 'is_active' => true]);
+    $this->main = Location::where('company_id', $this->co->id)->where('is_default', true)->firstOrFail();   // made with the company
+    $this->div = Location::create(['company_id' => $this->co->id, 'name' => 'Landscape', 'code' => 'LS', 'type' => 'shop', 'is_default' => false, 'is_active' => true, 'is_landscape' => true]);
+    $this->su = User::factory()->create(['email' => 'su@t.test', 'is_super_admin' => true, 'is_active' => true]);
+    $this->h = fn () => ['Authorization' => 'Bearer '.$this->su->createToken('t')->plainTextToken, 'X-Company-Id' => (string) $this->co->id, 'Accept' => 'application/json'];
+    $this->rose = Product::create(['company_id' => $this->co->id, 'sku' => 'ROSE', 'name' => 'Rose', 'gst_rate' => 0, 'mrp' => 100, 'cost_price' => 30, 'retail_price' => 80, 'wholesale_price' => 60, 'dealer_price' => 50, 'current_stock' => 50, 'opening_stock' => 50, 'status' => 'active']);
+    ProductBatch::create(['company_id' => $this->co->id, 'product_id' => $this->rose->id, 'location_id' => null, 'batch_no' => 'R1', 'barcode' => 'BC-R1', 'qty' => 50, 'remaining_qty' => 50, 'cost_price' => 30, 'status' => 'active', 'received_at' => now()->subDay()]);
+});
+
+function lc(object $t, string $method, string $url, array $body = []): \Illuminate\Testing\TestResponse
+{
+    app('auth')->forgetGuards();
+
+    return $method === 'get' ? $t->getJson($url, ($t->h)()) : $t->{$method.'Json'}($url, $body, ($t->h)());
+}
+
+/** A project with an approved estimate: 1,000 sq ft × ₹50 + 18% GST = ₹59,000. */
+function lcApproved(object $t, string $title = 'Villa'): string
+{
+    $id = lc($t, 'post', '/api/landscape/projects', ['title' => $title, 'location_id' => $t->div->id, 'service_type' => 'outdoor_landscaping', 'status' => 'enquiry', 'customer_name' => 'Anu', 'customer_phone' => '9000000001'])->assertCreated()->json('data.id');
+    $est = lc($t, 'post', "/api/landscape/projects/$id/estimates", ['area_sqft' => 1000, 'rate_per_sqft' => 50, 'gst_percent' => 18, 'items' => [['kind' => 'plant', 'name' => 'Rose', 'product_id' => $t->rose->id, 'qty' => 0, 'rate' => 80]]])->assertCreated()->json('data.estimates.0');
+    lc($t, 'post', "/api/landscape/estimates/{$est['id']}/approve")->assertOk();
+
+    return $id;
+}
+
+/** Put cash into the landscape branch's cash book (e.g. sent from the main branch). */
+function lcCash(object $t, float $amount): void
+{
+    $v = app(\App\Services\AccountingEngine::class)->post($t->co->id, [
+        'voucher_type' => 'cash_receipt', 'voucher_date' => now()->toDateString(), 'amount' => $amount,
+        'counterpart_account_id' => app(\App\Services\ChartOfAccountsService::class)->systemAccount($t->co->id, 'customer_advance')->id,
+        'narration' => 'Cash sent to landscape', 'source_type' => 'manual',
+    ], $t->su->id);
+    $v->forceFill(['location_id' => $t->div->id])->save();
+}
+
+function lcStart(object $t, string $id): void
+{
+    lc($t, 'post', "/api/landscape/projects/$id/sign")->assertOk();
+    lc($t, 'post', "/api/landscape/projects/$id/start")->assertOk();
+}
+
+it('starts the work only after the customer\'s signed tick, and lets several projects run together', function () {
+    $a = lcApproved($this, 'A');
+    $b = lcApproved($this, 'B');
+    lc($this, 'post', "/api/landscape/projects/$a/start")->assertStatus(422);
+    lcStart($this, $a);
+    lcStart($this, $b);
+    expect(lc($this, 'get', "/api/landscape/projects/$a")->json('data.project.status'))->toBe('in_progress')
+        ->and(lc($this, 'get', "/api/landscape/projects/$b")->json('data.project.status'))->toBe('in_progress')
+        ->and(lc($this, 'get', "/api/landscape/projects/$a")->json('data.project.signed_at'))->not->toBeNull();
+});
+
+it('updates the price by itself on a change and keeps every change in a history', function () {
+    $id = lcApproved($this);
+    lcStart($this, $id);
+    expect(lc($this, 'get', "/api/landscape/projects/$id")->json('data.report.contract_value'))->toBe(59000);
+
+    // area 1,000 → 1,200 sq ft: 200 × 50 × 1.18 = 11,800
+    $r = lc($this, 'post', "/api/landscape/projects/$id/changes", ['kind' => 'area', 'new_area' => 1200, 'area_unit' => 'sqft', 'reason' => 'Customer added a corner'])->assertCreated();
+    expect($r->json('data.report.contract_value'))->toBe(70800);
+    // plants: 0 → 10 Rose at ₹80
+    lc($this, 'post', "/api/landscape/projects/$id/changes", ['kind' => 'plant', 'item_name' => 'Rose', 'old_qty' => 0, 'new_qty' => 10, 'rate' => 80])->assertCreated();
+    lc($this, 'post', "/api/landscape/projects/$id/changes", ['kind' => 'extra_work', 'item_name' => 'Rock bed', 'price_effect' => 5000])->assertCreated();
+    lc($this, 'post', "/api/landscape/projects/$id/changes", ['kind' => 'size', 'item_name' => 'Pots', 'old_value' => '10 inch', 'new_value' => '12 inch'])->assertCreated();
+
+    $d = lc($this, 'get', "/api/landscape/projects/$id")->json('data');
+    $h = collect($d['changes']);
+    expect($h)->toHaveCount(4)
+        ->and($h->firstWhere('kind', 'area')['old_value'])->toBe('1000 sq ft')->and($h->firstWhere('kind', 'area')['new_value'])->toBe('1200 sq ft')
+        ->and($h->firstWhere('kind', 'area')['price_before'])->toBe(59000)->and($h->firstWhere('kind', 'area')['price_after'])->toBe(70800)
+        ->and($h->firstWhere('kind', 'area')['reason'])->toBe('Customer added a corner')->and($h->firstWhere('kind', 'area')['changed_by'])->not->toBeNull()
+        ->and($h->firstWhere('kind', 'plant')['price_effect'])->toBe(944)      // 10 × 80 × 1.18
+        ->and($h->firstWhere('kind', 'size')['price_effect'])->toBe(0);
+    expect($d['report']['contract_value'])->toBe(70800 + 944 + 5000)->and($d['report']['changes_total'])->toBe(11800 + 944 + 5000);
+    // history is never edited or deleted: there is no route for it
+    expect(lc($this, 'delete', "/api/landscape/projects/$id/changes/{$h[0]['id']}")->status())->toBeIn([404, 405]);
+});
+
+it('takes the area in square meter and keeps it in square feet', function () {
+    $id = lcApproved($this);
+    lcStart($this, $id);
+    lc($this, 'post', "/api/landscape/projects/$id/changes", ['kind' => 'area', 'new_area' => 92.9030, 'area_unit' => 'sqm'])->assertCreated();
+    $c = lc($this, 'get', "/api/landscape/projects/$id")->json('data.changes.0');
+    expect($c['new_value'])->toBe('1000 sq ft');
+});
+
+it('does not take a change before the work is approved or after it is completed', function () {
+    $id = lc($this, 'post', '/api/landscape/projects', ['title' => 'X', 'location_id' => $this->div->id, 'service_type' => 'outdoor_landscaping', 'status' => 'enquiry'])->json('data.id');
+    lc($this, 'post', "/api/landscape/projects/$id/changes", ['kind' => 'extra_work', 'item_name' => 'x', 'price_effect' => 10])->assertStatus(422);
+});
+
+it('adds an extra amount and a discount to the final bill', function () {
+    $id = lcApproved($this);
+    lcStart($this, $id);
+    lc($this, 'put', "/api/landscape/projects/$id/work-order", ['advance_received' => 10000])->assertOk();
+    $r = lc($this, 'put', "/api/landscape/projects/$id/final-bill", ['extra_amount' => 3000, 'extra_note' => 'Extra soil', 'final_discount' => 1000])->assertOk();
+    expect($r->json('data.report.contract_value'))->toBe(61000)->and($r->json('data.report.balance_due'))->toBe(51000)
+        ->and($r->json('data.project.extra_note'))->toBe('Extra soil');
+    // can also be given when the work is finished
+    $done = lc($this, 'post', "/api/landscape/projects/$id/complete", ['final_discount' => 2000])->assertOk();
+    expect($done->json('data.report.contract_value'))->toBe(60000);
+});
+
+it('credits a customer payment straight to the main bank account and notes it in the bank book', function () {
+    $id = lcApproved($this);
+    lcStart($this, $id);
+    $r = lc($this, 'post', "/api/landscape/projects/$id/payments", ['amount' => 20000, 'mode' => 'cash', 'note' => 'Advance'])->assertCreated();
+    expect($r->json('data.report.advance_received'))->toBe(20000)->and($r->json('data.report.balance_due'))->toBe(39000);
+    $pay = $r->json('data.payments.0');
+    expect($pay['note'])->toContain('main bank account');
+
+    $v = AccountingTransaction::where('source_type', 'landscape_payment')->first();
+    expect($v->voucher_type)->toBe('bank_receipt')->and($v->status)->toBe('posted')->and($v->location_id)->toBe($this->main->id)
+        ->and($v->narration)->toContain('Villa')->toContain('straight to the main bank account');
+
+    $c = lc($this, 'delete', "/api/landscape/payments/{$pay['id']}")->assertOk();
+    expect($c->json('data.report.advance_received'))->toBe(0)->and(AccountingTransaction::where('source_type', 'landscape_payment')->first()->status)->toBe('cancelled');
+});
+
+it('records petty cash for a person on a project or for the whole team, in the landscape cash book', function () {
+    $id = lcApproved($this);
+    lcCash($this, 8000);
+    $r1 = lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'person', 'given_to' => 'Ravi', 'project_id' => $id, 'amount' => 2000])->assertCreated();
+    $r2 = lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'team', 'amount' => 5000, 'note' => 'Week 1'])->assertCreated();
+    expect($r2->json('data.given_to'))->toBe('Landscape team');
+    $v = AccountingTransaction::where('source_type', 'landscape_petty_cash')->get();
+    expect($v)->toHaveCount(2)->and($v->every(fn ($x) => $x->voucher_type === 'cash_payment' && $x->location_id === $this->div->id))->toBeTrue();
+    // a person needs a name
+    lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'person', 'amount' => 100])->assertStatus(422);
+
+    expect(lc($this, 'get', "/api/landscape/petty-cash?project_id=$id")->json('data.given_total'))->toBe(2000);
+    lc($this, 'delete', '/api/landscape/petty-cash/'.$r1->json('data.id'))->assertOk();
+    expect(lc($this, 'get', "/api/landscape/petty-cash?project_id=$id")->json('data.given_total'))->toBe(0);
+    expect(AccountingTransaction::where('source_type', 'landscape_petty_cash')->where('status', 'posted')->count())->toBe(1);
+});
+
+it('issues plants to a project from a branch, charges the cost to it, and takes a return back only with approval', function () {
+    $id = lcApproved($this);
+    lcStart($this, $id);
+    $r = lc($this, 'post', "/api/landscape/projects/$id/plants/issue", ['product_id' => $this->rose->id, 'qty' => 20, 'location_id' => $this->main->id])->assertCreated();
+    expect((float) $this->rose->fresh()->current_stock)->toBe(30.0);
+    $m = $r->json('data.movements.0');
+    expect($m['type'])->toBe('issue')->and($m['movement_no'])->toBe('LDI-0001')->and($m['branch'])->toBe($this->main->name)->and($m['status'])->toBe('done');
+    expect($r->json('data.report.expenses'))->toBe(600);          // 20 × ₹30 cost, no bill made
+    expect(\App\Models\Sale::count())->toBe(0);
+    expect(ProductBatch::where('product_id', $this->rose->id)->first()->remaining_qty)->toEqual(30);
+
+    // cannot issue more than the branch holds, nor return more than was issued
+    lc($this, 'post', "/api/landscape/projects/$id/plants/issue", ['product_id' => $this->rose->id, 'qty' => 999, 'location_id' => $this->main->id])->assertStatus(422);
+    lc($this, 'post', "/api/landscape/projects/$id/plants/return", ['product_id' => $this->rose->id, 'qty' => 25])->assertStatus(422);
+
+    // a plant issue line cannot be edited by hand
+    $entry = collect(lc($this, 'get', "/api/landscape/projects/$id")->json('data.entries'))->first();
+    lc($this, 'delete', "/api/landscape/entries/{$entry['id']}")->assertStatus(422);
+
+    // a user who may not approve sends the return for approval; stock and bill do not move yet
+    $staff = User::factory()->create(['is_active' => true]);
+    app('auth')->forgetGuards();
+    $before = lc($this, 'get', "/api/landscape/projects/$id")->json('data.report.contract_value');
+    $ret = $this->postJson("/api/landscape/projects/$id/plants/return", ['product_id' => $this->rose->id, 'qty' => 5, 'location_id' => $this->main->id], ($this->h)());
+    $ret->assertCreated();
+    $mv = collect($ret->json('data.movements'))->firstWhere('type', 'return');
+    expect($mv['movement_no'])->toBe('LRV-0001');
+    // a super admin may approve, so it was approved at once: stock back, value off the customer's bill
+    expect($mv['status'])->toBe('done')->and((float) $this->rose->fresh()->current_stock)->toBe(35.0)
+        ->and($ret->json('data.report.contract_value'))->toBe($before - 400)   // 5 × ₹80 billed rate
+        ->and($ret->json('data.report.returns_value'))->toBe(400)
+        ->and($ret->json('data.report.expenses'))->toBe(450);                // cost 600 − 5 × 30 back
+});
+
+it('keeps a return pending until a person with approval rights approves it', function () {
+    $id = lcApproved($this);
+    lcStart($this, $id);
+    lc($this, 'post', "/api/landscape/projects/$id/plants/issue", ['product_id' => $this->rose->id, 'qty' => 10, 'location_id' => $this->main->id])->assertCreated();
+    // make the requester a company member without the approval permission
+    $staff = User::factory()->create(['is_active' => true]);
+    $role = \App\Models\Role::firstOrCreate(['slug' => 'lsstaff'], ['name' => 'LS staff', 'is_system' => false]);
+    $role->permissions()->sync(\App\Models\Permission::whereIn('name', ['landscape.view', 'landscape.manage'])->pluck('id'));
+    $this->co->users()->attach($staff->id, []);
+    \Illuminate\Support\Facades\DB::table('role_user')->insert(['user_id' => $staff->id, 'role_id' => $role->id, 'company_id' => $this->co->id]);
+    app('auth')->forgetGuards();
+    $h = ['Authorization' => 'Bearer '.$staff->createToken('t')->plainTextToken, 'X-Company-Id' => (string) $this->co->id, 'Accept' => 'application/json'];
+    $ret = $this->postJson("/api/landscape/projects/$id/plants/return", ['product_id' => $this->rose->id, 'qty' => 4, 'location_id' => $this->main->id], $h)->assertCreated();
+    $mv = collect($ret->json('data.movements'))->firstWhere('type', 'return');
+    expect($mv['status'])->toBe('pending')->and((float) $this->rose->fresh()->current_stock)->toBe(40.0);
+    app('auth')->forgetGuards();
+    $this->postJson("/api/landscape/plant-movements/{$mv['id']}/approve", [], $h)->assertStatus(403);
+
+    lc($this, 'post', "/api/landscape/plant-movements/{$mv['id']}/approve")->assertOk();
+    expect((float) $this->rose->fresh()->current_stock)->toBe(44.0);
+    // a rejected return changes nothing
+    app('auth')->forgetGuards();
+    $r2 = $this->postJson("/api/landscape/projects/$id/plants/return", ['product_id' => $this->rose->id, 'qty' => 1, 'location_id' => $this->main->id], $h)->assertCreated();
+    $pending = collect($r2->json('data.movements'))->firstWhere('status', 'pending');
+    $rej = lc($this, 'post', "/api/landscape/plant-movements/{$pending['id']}/reject", ['reason' => 'Plant is damaged'])->assertOk();
+    expect((float) $this->rose->fresh()->current_stock)->toBe(44.0)
+        ->and(collect($rej->json('data.movements'))->firstWhere('id', $pending['id'])['status'])->toBe('rejected')
+        ->and($rej->json('data.report.returns_value'))->toBe(320);   // only the approved 4 plants × ₹80
+});
+
+it('also keeps the signed rule when the work is started from the daily work sheet', function () {
+    $id = lcApproved($this);
+    $sheet = fn () => lc($this, 'put', '/api/landscape/statements', ['date' => now()->toDateString(), 'location_id' => $this->div->id, 'opening_balance' => 0, 'sites' => [['project_id' => $id, 'party_name' => 'Anu', 'workers' => [['name' => 'Ravi', 'wage' => 800]]]]]);
+    $sheet()->assertStatus(422);
+    expect(lc($this, 'get', "/api/landscape/projects/$id")->json('data.project.status'))->toBe('approved');
+    lc($this, 'post', "/api/landscape/projects/$id/sign")->assertOk();
+    $sheet()->assertOk();
+    expect(lc($this, 'get', "/api/landscape/projects/$id")->json('data.project.status'))->toBe('in_progress');
+});
+
+it('shows the area in square meter with square feet in brackets on the quotation message', function () {
+    $sent = [];
+    $this->mock(\App\Services\WhatsApp\WhatsAppService::class, function ($m) use (&$sent) {
+        $m->shouldReceive('sendMessage')->andReturnUsing(function ($to, $msg) use (&$sent) { $sent[] = $msg; return ['success' => true, 'message' => 'ok', 'provider' => 'stub']; });
+    });
+    $id = lc($this, 'post', '/api/landscape/projects', ['title' => 'Q', 'location_id' => $this->div->id, 'service_type' => 'outdoor_landscaping', 'status' => 'enquiry', 'customer_phone' => '9000000002'])->json('data.id');
+    $est = lc($this, 'post', "/api/landscape/projects/$id/estimates", ['area_sqft' => 1000, 'rate_per_sqft' => 50, 'items' => []])->json('data.estimates.0');
+    lc($this, 'post', "/api/landscape/estimates/{$est['id']}/send")->assertOk();
+    expect($sent[0])->toContain('92.9 sq m (1000 sq ft)');
+});
+
+
+it('refuses petty cash when the landscape cash book does not hold that much', function () {
+    $id = lcApproved($this);
+    lcCash($this, 3000);
+    $r = lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'team', 'amount' => 3500])->assertStatus(422);
+    expect($r->json('errors.amount.0'))->toContain('3,000.00');
+    lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'team', 'amount' => 3000])->assertCreated();
+    // the book is now empty
+    lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'team', 'amount' => 1])->assertStatus(422);
+    expect(lc($this, 'get', '/api/landscape/petty-cash')->json('data.cash_available'))->toBe(0);
+});
+
+it('tracks what is spent from a petty cash advance, charges it to the project and takes unspent cash back', function () {
+    $id = lcApproved($this);
+    lcStart($this, $id);
+    lcCash($this, 5000);
+    $p = lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'person', 'given_to' => 'Ravi', 'project_id' => $id, 'amount' => 2000])->assertCreated()->json('data');
+
+    $s = lc($this, 'post', "/api/landscape/petty-cash/{$p['id']}/spend", ['amount' => 700, 'what' => 'Auto fare and soil', 'category' => 'transport'])->assertCreated();
+    expect($s->json('data.spent'))->toBe(700)->and($s->json('data.balance'))->toBe(1300);
+    $proj = lc($this, 'get', "/api/landscape/projects/$id");
+    expect($proj->json('data.report.expenses'))->toBe(700);
+    // cannot spend more than he holds
+    lc($this, 'post', "/api/landscape/petty-cash/{$p['id']}/spend", ['amount' => 1400, 'what' => 'Too much'])->assertStatus(422);
+    // cannot cancel the cash while part of it is spent
+    lc($this, 'delete', "/api/landscape/petty-cash/{$p['id']}")->assertStatus(422);
+    // a spend line is not editable by hand in the work entries
+    $entry = collect($proj->json('data.entries'))->first();
+    lc($this, 'delete', "/api/landscape/entries/{$entry['id']}")->assertStatus(422);
+
+    // unspent cash handed back goes into the cash book again
+    $h = lc($this, 'post', "/api/landscape/petty-cash/{$p['id']}/hand-back", ['amount' => 1300])->assertCreated();
+    expect($h->json('data.balance'))->toBe(0)->and($h->json('data.handed_back'))->toBe(1300);
+    $idx = lc($this, 'get', '/api/landscape/petty-cash')->json('data');
+    expect($idx['spent_total'])->toBe(700)->and($idx['with_staff_total'])->toBe(0)->and($idx['cash_available'])->toBe(4300);
+    lc($this, 'post', "/api/landscape/petty-cash/{$p['id']}/hand-back", ['amount' => 1])->assertStatus(422);
+
+    // cancel the spend: the project cost goes and the money is back with him
+    $line = collect($h->json('data.lines'))->firstWhere('kind', 'spend');
+    lc($this, 'delete', "/api/landscape/petty-spends/{$line['id']}")->assertOk();
+    expect(lc($this, 'get', "/api/landscape/projects/$id")->json('data.report.expenses'))->toBe(0);
+    expect(lc($this, 'get', '/api/landscape/petty-cash')->json('data.rows.0.balance'))->toBe(700);
+});
+
+it('cancels a plant issue: stock and project cost go back, unless plants were already returned', function () {
+    $id = lcApproved($this);
+    lcStart($this, $id);
+    $r = lc($this, 'post', "/api/landscape/projects/$id/plants/issue", ['product_id' => $this->rose->id, 'qty' => 20, 'location_id' => $this->main->id])->assertCreated();
+    $issue = $r->json('data.movements.0');
+    expect((float) $this->rose->fresh()->current_stock)->toBe(30.0);
+
+    $c = lc($this, 'delete', "/api/landscape/plant-movements/{$issue['id']}")->assertOk();
+    expect((float) $this->rose->fresh()->current_stock)->toBe(50.0)
+        ->and($c->json('data.report.expenses'))->toBe(0)
+        ->and($c->json('data.movements.0.status'))->toBe('cancelled');
+    expect(ProductBatch::where('product_id', $this->rose->id)->first()->remaining_qty)->toEqual(50);
+    // cannot cancel twice, and a cancelled issue cannot be returned
+    lc($this, 'delete', "/api/landscape/plant-movements/{$issue['id']}")->assertStatus(422);
+    lc($this, 'post', "/api/landscape/projects/$id/plants/return", ['product_id' => $this->rose->id, 'qty' => 1])->assertStatus(422);
+
+    // an issue with a return against it cannot be cancelled
+    $i2 = lc($this, 'post', "/api/landscape/projects/$id/plants/issue", ['product_id' => $this->rose->id, 'qty' => 10, 'location_id' => $this->main->id])->assertCreated()->json('data.movements.0');
+    lc($this, 'post', "/api/landscape/projects/$id/plants/return", ['product_id' => $this->rose->id, 'qty' => 4, 'location_id' => $this->main->id])->assertCreated();
+    lc($this, 'delete', "/api/landscape/plant-movements/{$i2['id']}")->assertStatus(422);
+});

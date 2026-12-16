@@ -666,3 +666,35 @@ it('records a refund for an allocated payment when the bill is cancelled', funct
     expect($refunds->count())->toBe(1);
     expect((float) $refunds->first()->amount)->toBe(100.0);
 });
+
+it('sends cash from one branch to another and shows it in both cash books', function () {
+    $body = ['from_location_id' => $this->main->id, 'to_location_id' => $this->calicut->id, 'amount' => 5000, 'transfer_date' => now()->toDateString(), 'narration' => 'petty cash'];
+    $r = $this->postJson('/api/accounting/cash-transfers', $body, as_($this, $this->admin))->assertCreated();
+    $group = $r->json('data.id');
+
+    $out = \App\Models\AccountingTransaction::where('source_id', $group)->where('voucher_type', 'cash_payment')->first();
+    $in = \App\Models\AccountingTransaction::where('source_id', $group)->where('voucher_type', 'cash_receipt')->first();
+    expect($out->location_id)->toBe($this->main->id)->and($in->location_id)->toBe($this->calicut->id);
+
+    // each branch's own cash book shows its side only
+    $mainBook = $this->getJson('/api/accounting/cash-book?location_id='.$this->main->id, as_($this, $this->admin))->assertOk()->getContent();
+    $calBook = $this->getJson('/api/accounting/cash-book?location_id='.$this->calicut->id, as_($this, $this->admin))->assertOk()->getContent();
+    expect($mainBook)->toContain($out->voucher_no)->not->toContain($in->voucher_no);
+    expect($calBook)->toContain($in->voucher_no)->not->toContain($out->voucher_no);
+
+    // list shows one row; Calicut staff see it, other-branch staff would not
+    $list = $this->getJson('/api/accounting/cash-transfers', as_($this, $this->mgr))->assertOk()->json('data');
+    expect($list)->toHaveCount(1)->and((float) $list[0]['amount'])->toBe(5000.0)->and($list[0]['status'])->toBe('done');
+
+    // cancelling takes it out of both books
+    $this->deleteJson('/api/accounting/cash-transfers/'.$group, [], as_($this, $this->admin))->assertOk();
+    expect(\App\Models\AccountingTransaction::where('source_id', $group)->where('status', 'posted')->count())->toBe(0);
+});
+
+it('lets branch staff send cash only from their own branch and not to the same branch', function () {
+    $mk = fn ($from, $to) => ['from_location_id' => $from, 'to_location_id' => $to, 'amount' => 100, 'transfer_date' => now()->toDateString()];
+    $this->postJson('/api/accounting/cash-transfers', $mk($this->main->id, $this->calicut->id), as_($this, $this->mgr))->assertStatus(422);
+    $this->postJson('/api/accounting/cash-transfers', $mk($this->calicut->id, $this->calicut->id), as_($this, $this->mgr))->assertStatus(422);
+    $this->postJson('/api/accounting/cash-transfers', $mk($this->calicut->id, $this->main->id), as_($this, $this->mgr))->assertCreated();
+    expect(\App\Models\AccountingTransaction::where('source_type', 'cash_transfer')->count())->toBe(2);
+});

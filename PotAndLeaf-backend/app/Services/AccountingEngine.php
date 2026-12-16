@@ -188,6 +188,34 @@ class AccountingEngine
         });
     }
 
+    /**
+     * Send cash from one branch's cash book to another's. Two linked entries (one "cash payment" at the sender,
+     * one "cash receipt" at the receiver) balanced through the Inter-branch Cash account, so the company total
+     * does not change. Returns the shared id that cancels both.
+     */
+    public function transferCash(int|string $companyId, string $fromLocationId, string $toLocationId, float $amount, string $date, ?string $note, ?int $userId = null): string
+    {
+        return DB::transaction(function () use ($companyId, $fromLocationId, $toLocationId, $amount, $date, $note, $userId) {
+            $this->coa->ensureForCompany($companyId);
+            $clearing = $this->coa->systemAccount($companyId, 'branch_cash');
+            $names = \App\Models\Location::forCompany($companyId)->whereIn('id', [$fromLocationId, $toLocationId])->pluck('name', 'id');
+            $group = (string) \Illuminate\Support\Str::uuid();
+            $text = trim('Cash transfer: '.($names[$fromLocationId] ?? '?').' → '.($names[$toLocationId] ?? '?').($note ? ' · '.$note : ''));
+
+            foreach ([['cash_payment', $fromLocationId], ['cash_receipt', $toLocationId]] as [$type, $loc]) {
+                $v = $this->post($companyId, [
+                    'voucher_type' => $type, 'voucher_date' => $date, 'amount' => $amount,
+                    'counterpart_account_id' => $clearing->id, 'narration' => $text,
+                    'source_type' => 'cash_transfer', 'source_id' => $group,
+                ], $userId);
+                // post() puts a branch user's voucher on their own branch; each side must sit on its own branch.
+                $v->forceFill(['location_id' => $loc])->save();
+            }
+
+            return $group;
+        });
+    }
+
     public function cancel(AccountingTransaction $voucher, ?string $reason = null, ?int $userId = null): AccountingTransaction
     {
         return DB::transaction(function () use ($voucher, $reason, $userId) {

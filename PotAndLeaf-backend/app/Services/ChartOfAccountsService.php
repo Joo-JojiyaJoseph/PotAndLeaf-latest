@@ -24,6 +24,10 @@ class ChartOfAccountsService
         'discount_allowed'  => ['code' => 'DISA', 'name' => 'Discount Allowed',    'account_type' => 'expense'],
         'discount_received' => ['code' => 'DISR', 'name' => 'Discount Received',   'account_type' => 'income'],
         'capital'           => ['code' => 'CAP',  'name' => 'Capital',             'account_type' => 'equity'],
+        // Cash sent from one branch to another: leaves one cash book, enters the other, nets to zero here.
+        'branch_cash'       => ['code' => 'IBC',  'name' => 'Inter-branch Cash',   'account_type' => 'asset'],
+        // Cash handed to the landscape team for running expenses, until it is spent or returned.
+        'landscape_petty'   => ['code' => 'LPC',  'name' => 'Landscape Petty Cash', 'account_type' => 'asset'],
     ];
 
     public function __construct(private readonly SettingsService $settings) {}

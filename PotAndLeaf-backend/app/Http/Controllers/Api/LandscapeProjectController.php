@@ -35,6 +35,7 @@ class LandscapeProjectController extends Controller
                 ->map(fn ($l) => ['id' => $l->id, 'name' => $l->name, 'company_id' => $l->company_id, 'company' => $l->company?->name]),
             'services'  => collect(LandscapeProject::SERVICES)->map(fn ($label, $key) => ['value' => $key, 'label' => $label])->values(),
             'statuses'  => LandscapeProject::STATUSES,
+            'staff'     => \App\Models\User::query()->companyMembers($companyId, 'active')->orderBy('name')->get()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
             'customers' => Customer::forCompany($customerCompany)->atBranch()->orderBy('name')->limit(500)->get(['id', 'name', 'phone'])
                 ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'phone' => $c->phone]),
         ]);
@@ -119,6 +120,10 @@ class LandscapeProjectController extends Controller
             'customer_name'    => ['nullable', 'string', 'max:160'],
             'customer_phone'   => ['nullable', 'string', 'max:30'],
             'service_type'     => ['required', Rule::in(array_keys(LandscapeProject::SERVICES))],
+            'lead_source'      => ['nullable', 'string', 'max:60'],
+            'plan_type'        => ['nullable', Rule::in(array_keys(LandscapeProject::PLAN_TYPES))],
+            'requirements'     => ['nullable', 'string', 'max:3000'],
+            'items_needed'     => ['nullable', 'string', 'max:3000'],
             'site_address'     => ['nullable', 'string', 'max:255'],
             'site_area_sqft'   => ['nullable', 'numeric', 'min:0'],
             'visit_date'       => ['nullable', 'date'],
@@ -137,6 +142,7 @@ class LandscapeProjectController extends Controller
             $data['customer_name'] = $c?->name;
             $data['customer_phone'] = $data['customer_phone'] ?? $c?->phone;
         }
+        $data['plan_type'] = $data['plan_type'] ?? 'none';
         $data['quoted_amount'] = (float) ($data['quoted_amount'] ?? 0);
         $data['advance_received'] = (float) ($data['advance_received'] ?? 0);
 
@@ -167,6 +173,8 @@ class LandscapeProjectController extends Controller
             'quoted_amount' => (float) $p->quoted_amount, 'advance_received' => (float) $p->advance_received,
             'balance' => round((float) $p->quoted_amount - (float) $p->advance_received, 2),
             'status' => $p->status, 'notes' => $p->notes,
+            'lead_source' => $p->lead_source, 'plan_type' => $p->plan_type ?: 'none', 'requirements' => $p->requirements, 'items_needed' => $p->items_needed,
+            'plan_files' => array_values($p->plan_files ?? []),
         ];
     }
 
