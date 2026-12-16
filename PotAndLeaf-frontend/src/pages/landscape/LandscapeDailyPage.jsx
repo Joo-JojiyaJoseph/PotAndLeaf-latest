@@ -9,6 +9,7 @@ import { apiMessage } from '../../lib/formErrors';
 import { Button, Card, Field, Input, Select, Spinner } from '../../components/ui';
 import { classNames, formatCurrency, todayISO } from '../../lib/format';
 import { printDailyStatement } from '../../lib/landscapePrint';
+import { ChangeHistoryCard, PaymentsCard, PettyCashCard, PlantsCard } from './LandscapeExtras';
 
 const num = (v) => Number(v) || 0;
 const sumOf = (rows) => (rows ?? []).reduce((t, r) => t + num(r.amount), 0);
@@ -32,6 +33,41 @@ const activeSites = (d) => {
   return act.length ? act.map((p) => ({ ...blankSite(), project_id: p.id, party_name: p.party, work_type: p.work_type, sqft: p.sqft ?? '' })) : [blankSite()];
 };
 const STATUSES = ['Site visit', 'Started', 'In progress', 'Finish', 'Service'];
+
+/** The project's plants, payments, changes and petty cash, entered from the same daily sheet (each saves at once, dated to the sheet's day). */
+function SiteExtras({ projectId, date }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const q = useQuery({ queryKey: ['landscape-project', projectId], queryFn: () => api.get(`/landscape/projects/${projectId}`).then((r) => r.data.data), enabled: open });
+  const put = (res) => { qc.setQueryData(['landscape-project', projectId], res.data.data); qc.invalidateQueries({ queryKey: ['landscape'] }); if (res.data.message) toast.success(res.data.message); };
+  const fail = (e) => toast.error(apiMessage(e, 'Something went wrong.'));
+  const d = q.data;
+  const working = d && ['approved', 'in_progress'].includes(d.project.status);
+  const ctx = d ? { company: d.company, project: d.project, estimate: d.estimates?.find((e) => e.id === d.project.approved_estimate_id) ?? d.estimates?.[0] } : null;
+  return (
+    <div className="rounded-xl border border-line">
+      <button type="button" className="flex w-full items-center justify-between px-3 py-2 text-left text-sm font-medium text-leaf hover:bg-leaf-soft/40" onClick={() => setOpen(!open)}>
+        <span>Changes, plants issued / returned, customer payments &amp; petty cash for this project</span><span className="text-xs text-muted">{open ? 'Hide' : 'Open'}</span>
+      </button>
+      {open && (
+        <div className="space-y-3 border-t border-line p-3">
+          <p className="text-xs text-muted">These save straight away, dated {date}. (Workers, cash payments and materials above are saved with the sheet.)</p>
+          {q.isLoading && <Spinner className="size-5" />}
+          {d && !working && <p className="text-sm text-muted">This project is {d.project.status.replace('_', ' ')}, so nothing more can be added.</p>}
+          {d && working && d.project.approved_estimate_id && (
+            <>
+              <ChangeHistoryCard d={d} put={put} fail={fail} date={date} />
+              <PlantsCard d={d} put={put} fail={fail} ctx={ctx} date={date} />
+              <PaymentsCard d={d} put={put} fail={fail} ctx={ctx} date={date} />
+              <PettyCashCard projectId={d.project.id} staff={d.staff ?? []} canManage={d.can.manage} date={date} />
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** The paper "Daily Work Statement — Landscape", on screen. */
 export default function LandscapeDailyPage() {
@@ -158,6 +194,7 @@ export default function LandscapeDailyPage() {
                 </div>
                 </div></details>
                 {s.project_id && <p className="text-xs text-muted">Workers&apos; wages, cash payments and materials go to this project&apos;s cost. Saving the first day starts the work.</p>}
+                {s.project_id && (d?.projects ?? []).some((x) => x.id === s.project_id && ['approved', 'in_progress'].includes(x.status)) && canEdit && <SiteExtras projectId={s.project_id} date={date} />}
               </Card>
             ))}
           </div>

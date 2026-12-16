@@ -301,3 +301,27 @@ it('cancels a plant issue: stock and project cost go back, unless plants were al
     lc($this, 'post', "/api/landscape/projects/$id/plants/return", ['product_id' => $this->rose->id, 'qty' => 4, 'location_id' => $this->main->id])->assertCreated();
     lc($this, 'delete', "/api/landscape/plant-movements/{$i2['id']}")->assertStatus(422);
 });
+
+
+it('lets the super admin switch a branch on as a landscape division from the Landscape page', function () {
+    $this->div->update(['is_landscape' => false]);
+    $fd = lc($this, 'get', '/api/landscape/form-data?company_id=all')->assertOk();
+    expect($fd->json('data.divisions'))->toHaveCount(0)
+        ->and(collect($fd->json('data.candidates'))->pluck('id')->all())->toContain($this->div->id);
+    lc($this, 'post', "/api/landscape/divisions/{$this->div->id}/enable")->assertOk();
+    expect($this->div->fresh()->is_landscape)->toBeTrue()
+        ->and(lc($this, 'get', '/api/landscape/form-data?company_id=all')->json('data.divisions'))->toHaveCount(1);
+    // a godown cannot be a landscape division
+    $g = Location::create(['company_id' => $this->co->id, 'name' => 'Godown', 'code' => 'GD', 'type' => 'godown', 'is_default' => false, 'is_active' => true]);
+    lc($this, 'post', "/api/landscape/divisions/{$g->id}/enable")->assertStatus(422);
+});
+
+
+it('dates a change to the daily sheet day it was entered on', function () {
+    $id = lcApproved($this);
+    lcStart($this, $id);
+    $r = lc($this, 'post', "/api/landscape/projects/$id/changes", ['kind' => 'extra_work', 'item_name' => 'Extra path', 'price_effect' => 500, 'changed_on' => '2026-12-10'])->assertCreated();
+    expect($r->json('data.changes.0.on'))->toBe('2026-12-10');
+    $r2 = lc($this, 'post', "/api/landscape/projects/$id/changes", ['kind' => 'extra_work', 'item_name' => 'Another', 'price_effect' => 100])->assertCreated();
+    expect(collect($r2->json('data.changes'))->pluck('on')->filter()->count())->toBe(2);
+});

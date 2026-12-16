@@ -72,7 +72,7 @@ export function FinalBillFields({ value, onChange, report }) {
 const KIND_LABEL = { area: 'Area', plant: 'Plant', size: 'Size', category: 'Category', extra_work: 'Extra work' };
 
 /** Every change made while the work is in progress: kept as lines that are never edited or deleted. */
-export function ChangeHistoryCard({ d, put, fail }) {
+export function ChangeHistoryCard({ d, put, fail, date }) {
   const p = d.project;
   const [form, setForm] = useState(null);
   const [errors, setErrors] = useState({});
@@ -81,10 +81,10 @@ export function ChangeHistoryCard({ d, put, fail }) {
     mutationFn: (f) => api.post(`/landscape/projects/${p.id}/changes`, f),
     onSuccess: (res) => { put(res); setForm(null); }, onError: (e) => { setErrors(e?.response?.data?.errors ?? {}); fail(e); },
   });
-  const blank = { kind: 'area', item_name: '', old_value: '', new_value: '', old_qty: '', new_qty: '', rate: '', new_area: '', area_unit: 'sqft', price_effect: '', reason: '' };
+  const blank = { kind: 'area', pick: '', item_name: '', old_value: '', new_value: '', old_qty: '', new_qty: '', rate: '', new_area: '', area_unit: 'sqft', price_effect: '', reason: '' };
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const submit = () => {
-    const f = form; const body = { kind: f.kind, reason: f.reason || null };
+    const f = form; const body = { kind: f.kind, reason: f.reason || null, changed_on: date || undefined };
     if (f.item_name) body.item_name = f.item_name;
     if (f.kind === 'area') { body.new_area = Number(f.new_area); body.area_unit = f.area_unit; }
     if (f.kind === 'plant') { ['old_qty', 'new_qty', 'rate'].forEach((k) => { if (f[k] !== '') body[k] = Number(f[k]); }); if (f.old_value) body.old_value = f.old_value; if (f.new_value) body.new_value = f.new_value; }
@@ -93,6 +93,30 @@ export function ChangeHistoryCard({ d, put, fail }) {
     m.mutate(body);
   };
   const rows = d.changes ?? [];
+  // What can be changed depends on the project's own data: the approved estimate lines and the plants issued to it.
+  const options = useMemo(() => {
+    const out = [];
+    const est = (d.estimates ?? []).find((e) => e.id === p.approved_estimate_id);
+    (est?.items ?? []).forEach((it, i) => out.push({ key: `e${i}`, name: it.name, qty: Number(it.qty) || 0, rate: Number(it.rate) || 0, plant: (it.kind ?? 'plant') === 'plant', label: `${it.name} — ${Number(it.qty) || 0} in the estimate @ ${formatCurrency(Number(it.rate) || 0)}` }));
+    const net = {};
+    (d.movements ?? []).filter((m) => m.status === 'done').forEach((m) => { const n = (net[m.product_name] ??= { qty: 0, rate: m.bill_rate }); n.qty += m.type === 'issue' ? m.qty : -m.qty; if (m.type === 'issue') n.rate = m.bill_rate; });
+    Object.entries(net).filter(([, v]) => v.qty > 0).forEach(([name, v]) => out.push({ key: `m${name}`, name, qty: v.qty, rate: v.rate, plant: true, label: `${name} — ${v.qty} now with the project (issued) @ ${formatCurrency(v.rate)}` }));
+    return out;
+  }, [d.estimates, d.movements, p.approved_estimate_id]);
+  const pick = (key) => {
+    const o = options.find((x) => x.key === key);
+    setForm((f) => ({ ...f, pick: key, item_name: o ? o.name : '', ...(f.kind === 'plant' && o ? { old_qty: String(o.qty), new_qty: String(o.qty), rate: String(o.rate) } : {}) }));
+  };
+  const picker = (list) => (
+    <Field label={form.kind === 'plant' ? 'Which plant?' : 'Which item?'} error={errors.item_name?.[0]} className="col-span-2">
+      <Select value={form.pick ?? ''} onChange={(e) => pick(e.target.value)}>
+        <option value="">{list.length ? 'Choose from this project…' : 'Nothing in this project yet — type below'}</option>
+        {list.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+        <option value="__other">Other (type the name)</option>
+      </Select>
+      {(form.pick === '__other' || list.length === 0) && <Input className="mt-1.5" placeholder="Name" value={form.item_name} onChange={set('item_name')} />}
+    </Field>
+  );
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/60 px-4 py-2.5">
@@ -128,6 +152,7 @@ export function ChangeHistoryCard({ d, put, fail }) {
             </Field>
             {form.kind === 'area' && (
               <div className="grid grid-cols-2 gap-3">
+                <p className="col-span-2 rounded-lg bg-paper/70 p-2 text-xs text-muted">Current area of this project: <b className="text-ink">{p.site_area_sqft ? formatArea(p.site_area_sqft) : 'not entered'}</b></p>
                 <Field label="New total area" error={errors.new_area?.[0]}><Input type="number" min="0" step="0.01" value={form.new_area} onChange={set('new_area')} /></Field>
                 <Field label="Unit"><Select value={form.area_unit} onChange={set('area_unit')}><option value="sqft">sq ft</option><option value="sqm">sq m</option></Select></Field>
                 <p className="col-span-2 text-xs text-muted">The price is worked out from the approved rate per sq ft. Change it below if you agreed something else.</p>
@@ -135,7 +160,7 @@ export function ChangeHistoryCard({ d, put, fail }) {
             )}
             {form.kind === 'plant' && (
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Plant" error={errors.item_name?.[0]} className="col-span-2"><Input value={form.item_name} onChange={set('item_name')} /></Field>
+                {picker(options.filter((o) => o.plant))}
                 <Field label="Quantity before"><Input type="number" min="0" value={form.old_qty} onChange={set('old_qty')} /></Field>
                 <Field label="Quantity now"><Input type="number" min="0" value={form.new_qty} onChange={set('new_qty')} /></Field>
                 <Field label="Rate each (₹)"><Input type="number" min="0" step="0.01" value={form.rate} onChange={set('rate')} /></Field>
@@ -143,7 +168,7 @@ export function ChangeHistoryCard({ d, put, fail }) {
             )}
             {['size', 'category'].includes(form.kind) && (
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Item (optional)" className="col-span-2"><Input value={form.item_name} onChange={set('item_name')} /></Field>
+                {picker(options)}
                 <Field label={`${KIND_LABEL[form.kind]} before`}><Input value={form.old_value} onChange={set('old_value')} /></Field>
                 <Field label={`${KIND_LABEL[form.kind]} now`} error={errors.new_value?.[0]}><Input value={form.new_value} onChange={set('new_value')} /></Field>
               </div>
@@ -161,7 +186,7 @@ export function ChangeHistoryCard({ d, put, fail }) {
 }
 
 /** Money the customer paid for this job. All of it is credited straight to the main bank account. */
-export function PaymentsCard({ d, put, fail, ctx }) {
+export function PaymentsCard({ d, put, fail, ctx, date }) {
   const p = d.project;
   const confirm = useConfirm();
   const [form, setForm] = useState(null);
@@ -175,7 +200,7 @@ export function PaymentsCard({ d, put, fail, ctx }) {
         <div><div className="text-sm font-semibold">Payments from the customer</div><div className="text-xs text-muted">Cash or bank, all of it is credited straight to the main bank account. The bank book shows this project&apos;s name.</div></div>
         <div className="flex gap-2">
           {d.report?.contract_value > 0 && <Button size="sm" variant="outline" onClick={() => printLandscapeFinalBill({ ...ctx, report: d.report, changes: d.changes, payments: d.payments })}><PrinterIcon className="size-4" /> Final bill</Button>}
-          {canAdd && <Button size="sm" variant="outline" onClick={() => setForm({ amount: '', mode: 'cash', paid_on: todayISO(), note: '' })}><PlusIcon className="size-4" /> Add payment</Button>}
+          {canAdd && <Button size="sm" variant="outline" onClick={() => setForm({ amount: '', mode: 'cash', paid_on: date || todayISO(), note: '' })}><PlusIcon className="size-4" /> Add payment</Button>}
         </div>
       </div>
       {rows.length === 0 ? <div className="p-6 text-center text-sm text-muted">No payment recorded here yet.</div> : (
@@ -210,7 +235,7 @@ export function PaymentsCard({ d, put, fail, ctx }) {
 const MOVE_TONE = { done: 'active', pending: 'warning', rejected: 'blocked', cancelled: 'blocked' };
 
 /** Plants sent to the project on a delivery issue, and plants taken back (needs the sales manager's approval). */
-export function PlantsCard({ d, put, fail, ctx }) {
+export function PlantsCard({ d, put, fail, ctx, date }) {
   const p = d.project;
   const confirm = useConfirm();
   const [form, setForm] = useState(null);   // { type, product_id, qty, location_id, note }
@@ -220,7 +245,7 @@ export function PlantsCard({ d, put, fail, ctx }) {
   const products = productsQ.data ?? [];
   const working = ['approved', 'in_progress'].includes(p.status);
   const saveM = useMutation({
-    mutationFn: (f) => api.post(`/landscape/projects/${p.id}/plants/${f.type}`, { product_id: f.product_id, qty: Number(f.qty), location_id: f.location_id || null, note: f.note || null }),
+    mutationFn: (f) => api.post(`/landscape/projects/${p.id}/plants/${f.type}`, { product_id: f.product_id, qty: Number(f.qty), location_id: f.location_id || null, note: f.note || null, moved_on: date || undefined }),
     onSuccess: (res) => { put(res); setForm(null); }, onError: fail,
   });
   const approveM = useMutation({ mutationFn: (id) => api.post(`/landscape/plant-movements/${id}/approve`), onSuccess: put, onError: fail });
@@ -293,7 +318,7 @@ export function PlantsCard({ d, put, fail, ctx }) {
 }
 
 /** Cash given to the landscape team for running expenses. It leaves the landscape cash book. */
-export function PettyCashCard({ projectId, staff = [], canManage }) {
+export function PettyCashCard({ projectId, staff = [], canManage, date }) {
   const confirm = useConfirm();
   const [form, setForm] = useState(null);
   const [spend, setSpend] = useState(null);   // { row, mode: 'spend' | 'back', amount, what, category, spent_on }
@@ -315,7 +340,7 @@ export function PettyCashCard({ projectId, staff = [], canManage }) {
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/60 px-4 py-2.5">
         <div><div className="text-sm font-semibold">Petty cash for the landscape team</div><div className="text-xs text-muted">Given by the landscape manager to one person {projectId ? 'for this project' : 'or the whole team'}. It leaves the landscape cash book. Note what is spent; unspent cash can be handed back.</div></div>
-        {canManage && <Button size="sm" variant="outline" onClick={() => { setErrors({}); setForm({ scope: projectId ? 'person' : 'team', user_id: '', given_to: '', amount: '', given_on: todayISO(), note: '' }); }}><PlusIcon className="size-4" /> Give petty cash</Button>}
+        {canManage && <Button size="sm" variant="outline" onClick={() => { setErrors({}); setForm({ scope: projectId ? 'person' : 'team', user_id: '', given_to: '', amount: '', given_on: date || todayISO(), note: '' }); }}><PlusIcon className="size-4" /> Give petty cash</Button>}
       </div>
       {rows.length === 0 ? <div className="p-6 text-center text-sm text-muted">Nothing given yet.</div> : (
         <ul>
@@ -327,8 +352,8 @@ export function PettyCashCard({ projectId, staff = [], canManage }) {
               </div>
               {r.status === 'given' && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
-                  {canManage && r.balance > 0 && <button type="button" className="font-medium text-leaf hover:underline" onClick={() => { setErrors({}); setSpend({ row: r, mode: 'spend', amount: '', what: '', category: 'other', spent_on: todayISO() }); }}>+ Note a spend</button>}
-                  {canManage && r.balance > 0 && <button type="button" className="font-medium text-leaf hover:underline" onClick={() => { setErrors({}); setSpend({ row: r, mode: 'back', amount: String(r.balance), what: '', category: 'other', spent_on: todayISO() }); }}>Hand back unspent cash</button>}
+                  {canManage && r.balance > 0 && <button type="button" className="font-medium text-leaf hover:underline" onClick={() => { setErrors({}); setSpend({ row: r, mode: 'spend', amount: '', what: '', category: 'other', spent_on: date || todayISO() }); }}>+ Note a spend</button>}
+                  {canManage && r.balance > 0 && <button type="button" className="font-medium text-leaf hover:underline" onClick={() => { setErrors({}); setSpend({ row: r, mode: 'back', amount: String(r.balance), what: '', category: 'other', spent_on: date || todayISO() }); }}>Hand back unspent cash</button>}
                   {r.lines.length > 0 && <button type="button" className="text-muted hover:text-ink" onClick={() => setOpen({ ...open, [r.id]: !open[r.id] })}>{open[r.id] ? 'Hide' : 'Show'} {r.lines.length} line{r.lines.length > 1 ? 's' : ''}</button>}
                   {canManage && <button type="button" className="ml-auto text-muted hover:text-danger" onClick={async () => { if (await confirm({ title: 'Cancel this petty cash?', message: `${r.given_to} — ${formatCurrency(r.amount)}`, confirmLabel: 'Cancel entry' })) cancelM.mutate(r.id); }}>Cancel</button>}
                 </div>

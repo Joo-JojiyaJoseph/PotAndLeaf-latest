@@ -104,10 +104,11 @@ class LandscapeExtrasController extends Controller
             'area_unit'    => ['nullable', Rule::in(['sqft', 'sqm'])],
             'price_effect' => ['nullable', 'numeric', 'min:-99999999', 'max:99999999'],
             'reason'       => ['nullable', 'string', 'max:500'],
+            'changed_on'   => ['nullable', 'date'],
         ]);
         $approved = LandscapeEstimate::with('items')->find($landscapeProject->approved_estimate_id);
         $gstFactor = 1 + ((float) ($approved?->gst_percent ?? 0)) / 100;
-        $row = ['kind' => $d['kind'], 'item_name' => $d['item_name'] ?? null, 'reason' => $d['reason'] ?? null];
+        $row = ['kind' => $d['kind'], 'item_name' => $d['item_name'] ?? null, 'reason' => $d['reason'] ?? null, 'changed_on' => $d['changed_on'] ?? now()->toDateString()];
         $effect = isset($d['price_effect']) && $d['price_effect'] !== '' ? (float) $d['price_effect'] : null;
 
         if ($d['kind'] === 'area') {

@@ -458,11 +458,15 @@ function DailyTab({ finishOpen, setFinishOpen, d, onDelete, onComplete, put, fai
   const [doneNote, setDoneNote] = useState(null);
   const done = finishOpen ? (doneNote ?? '') : null;
   const setDone = (v) => { if (v === null) { setFinishOpen(false); setDoneNote(null); } else { setDoneNote(v); setFinishOpen(true); } };
+  // Day by day: the day's work entries, plants issued, plants returned and changes recorded.
   const byDay = useMemo(() => {
     const m = {};
-    (d.entries ?? []).forEach((e) => { (m[e.work_date] ??= []).push(e); });
+    const day = (k) => (m[k] ??= { rows: [], issued: [], returned: [], changes: [] });
+    (d.entries ?? []).forEach((e) => day(e.work_date).rows.push(e));
+    (d.movements ?? []).forEach((x) => (x.type === 'issue' ? day(x.moved_on).issued : day(x.moved_on).returned).push(x));
+    (d.changes ?? []).forEach((c) => { const on = c.on || c.at?.slice(0, 10); if (on) day(on).changes.push(c); });
     return Object.entries(m).sort(([a], [b]) => (a < b ? 1 : -1));
-  }, [d.entries]);
+  }, [d.entries, d.movements, d.changes]);
   const working = ['approved', 'in_progress'].includes(p.status);
   const link = `/landscape/daily?project=${p.id}&location=${p.location_id ?? ''}`;
 
@@ -483,21 +487,43 @@ function DailyTab({ finishOpen, setFinishOpen, d, onDelete, onComplete, put, fai
       {p.approved_estimate_id && <PaymentsCard d={d} put={put} fail={fail} ctx={ctx} />}
       {p.approved_estimate_id && <PettyCashCard projectId={p.id} staff={d.staff ?? []} canManage={d.can.manage} />}
       {byDay.length === 0 && <Card className="p-8 text-center text-sm text-muted">No work entered yet.</Card>}
-      {byDay.map(([day, rows]) => (
-        <Card key={day} className="overflow-hidden">
-          <div className="flex items-center justify-between border-b border-line bg-paper/60 px-4 py-2 text-sm"><b>{formatDate(day)}</b><span className="tnum font-medium">{formatCurrency(rows.reduce((t, r) => t + r.amount, 0))}</span></div>
-          <ul>
-            {rows.map((e) => (
-              <li key={e.id} className="flex items-center justify-between gap-3 border-b border-line/60 px-4 py-2 text-sm last:border-0">
-                <div className="min-w-0"><div className="font-medium">{e.name}</div><div className="text-xs text-muted">{e.type === 'labour' ? 'Labour' : `Expense · ${e.category ?? 'other'}`}{e.notes ? ` · ${e.notes}` : ''}</div></div>
-                <div className="flex shrink-0 items-center gap-1"><span className="tnum">{formatCurrency(e.amount)}</span>
-                  {!e.from_daily && d.can.manage && working && <button type="button" aria-label="Remove" className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-danger" onClick={async () => { if (await confirm({ title: 'Remove this entry?', message: `${e.name} — ${formatCurrency(e.amount)}`, confirmLabel: 'Remove' })) onDelete(e); }}><TrashIcon className="size-4" /></button>}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ))}
+      {byDay.map(([day, g]) => {
+        const rows = g.rows;
+        const mv = (x) => (
+          <li key={x.id} className={`flex items-center justify-between gap-3 border-b border-line/60 px-4 py-1.5 text-sm last:border-0 ${['cancelled', 'rejected'].includes(x.status) ? 'line-through opacity-50' : ''}`}>
+            <span>{x.qty} × {x.product_name} <span className="text-xs text-muted">· {x.movement_no}{x.branch ? ` · ${x.branch}` : ''}{x.status === 'pending' ? ' · waiting for approval' : x.status === 'rejected' ? ' · rejected' : x.status === 'cancelled' ? ' · cancelled' : ''}</span></span>
+            <span className="tnum text-xs text-muted">{formatCurrency(x.amount)}</span>
+          </li>
+        );
+        const head = (t) => <li className="bg-paper/40 px-4 py-1 text-xs font-semibold uppercase tracking-wide text-muted">{t}</li>;
+        return (
+          <Card key={day} className="overflow-hidden">
+            <div className="flex items-center justify-between border-b border-line bg-paper/60 px-4 py-2 text-sm"><b>{formatDate(day)}</b><span className="tnum font-medium">{rows.length ? formatCurrency(rows.reduce((t, r) => t + r.amount, 0)) : ''}</span></div>
+            <ul>
+              {rows.length > 0 && head('Work and expenses')}
+              {rows.map((e) => (
+                <li key={e.id} className="flex items-center justify-between gap-3 border-b border-line/60 px-4 py-2 text-sm last:border-0">
+                  <div className="min-w-0"><div className="font-medium">{e.name}</div><div className="text-xs text-muted">{e.type === 'labour' ? 'Labour' : `Expense · ${e.category ?? 'other'}`}{e.notes ? ` · ${e.notes}` : ''}</div></div>
+                  <div className="flex shrink-0 items-center gap-1"><span className="tnum">{formatCurrency(e.amount)}</span>
+                    {!e.from_daily && !e.linked && d.can.manage && working && <button type="button" aria-label="Remove" className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-danger" onClick={async () => { if (await confirm({ title: 'Remove this entry?', message: `${e.name} — ${formatCurrency(e.amount)}`, confirmLabel: 'Remove' })) onDelete(e); }}><TrashIcon className="size-4" /></button>}
+                  </div>
+                </li>
+              ))}
+              {g.issued.length > 0 && head('Plants issued to the project')}
+              {g.issued.map(mv)}
+              {g.returned.length > 0 && head('Plants returned from the project')}
+              {g.returned.map(mv)}
+              {g.changes.length > 0 && head('Changes recorded')}
+              {g.changes.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-3 border-b border-line/60 px-4 py-1.5 text-sm last:border-0">
+                  <span>{c.kind}{c.item_name ? ` — ${c.item_name}` : ''} <span className="text-xs text-muted">{c.old_value || c.new_value ? `· ${c.old_value || '—'} → ${c.new_value || '—'}` : ''}{c.reason ? ` · ${c.reason}` : ''}</span></span>
+                  <span className="tnum text-xs text-muted">{c.price_effect === 0 ? 'no price change' : `${c.price_effect > 0 ? '+' : ''}${formatCurrency(c.price_effect)}`}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        );
+      })}
       <Modal open={done !== null} onClose={() => setDone(null)} title="Finish this work?"
         footer={<><Button variant="ghost" size="sm" onClick={() => setDone(null)}>Not yet</Button><Button size="sm" onClick={() => { onComplete(done, bill); setDone(null); }}>Complete the work</Button></>}>
         <p className="mb-3 text-sm text-muted">After this, the report is final and no more daily work can be added to this job.</p>

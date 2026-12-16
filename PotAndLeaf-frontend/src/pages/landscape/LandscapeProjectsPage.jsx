@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PencilSquareIcon, PlusIcon, SparklesIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { Link } from 'react-router-dom';
-import api from '../../lib/api';
+import api, { withCompany } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../lib/toast';
 import { useConfirm } from '../../lib/confirm';
@@ -21,7 +21,7 @@ const blank = () => ({ title: '', location_id: '', customer_id: '', customer_nam
 /** Landscaping jobs of the company's landscape division(s). */
 export default function LandscapeProjectsPage() {
   const { can, activeCompany, isSuperAdmin } = useAuth();
-  const { companyParams, Filter } = useCompanyFilter();
+  const { companyParams, Filter, setFilterCompanyId } = useCompanyFilter();
   const toast = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
@@ -31,6 +31,7 @@ export default function LandscapeProjectsPage() {
   const [form, setForm] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [errors, setErrors] = useState({});
+  const [quick, setQuick] = useState(null);   // quick-add customer: { name, phone, error }
 
   // HO sees the landscape branches of every company; customers come from the chosen branch's company.
   const [custCo, setCustCo] = useState('');
@@ -41,6 +42,11 @@ export default function LandscapeProjectsPage() {
     keepPreviousData: true,
   });
   const fd = fdQ.data;
+  const divM = useMutation({
+    mutationFn: (id) => api.post(`/landscape/divisions/${id}/enable`),
+    onSuccess: (res) => { toast.success(res?.data?.message ?? 'Landscape division switched on.'); queryClient.invalidateQueries({ queryKey: ['landscape-form'] }); queryClient.invalidateQueries({ queryKey: ['landscape'] }); },
+    onError: (e) => toast.error(e?.response?.data?.message ?? 'Could not switch it on.'),
+  });
   const divLabel = (d) => (isSuperAdmin && d.company ? `${d.company} — ${d.name}` : d.name);
   const coOf = (id) => fd?.divisions?.find((d) => d.id === id)?.company_id ?? '';
   const listQ = useQuery({
@@ -62,8 +68,23 @@ export default function LandscapeProjectsPage() {
       };
       return editingId ? api.put(`/landscape/projects/${editingId}`, body) : api.post('/landscape/projects', body);
     },
-    onSuccess: (res) => { queryClient.invalidateQueries({ queryKey: ['landscape'] }); toast.success(res?.data?.message || 'Saved.'); setForm(null); },
+    onSuccess: (res, f) => {
+      // Show the saved project: clear the search / status and, for HO, switch the company filter to the project's company.
+      setSearch(''); setStatus(''); setPage(1);
+      if (isSuperAdmin) setFilterCompanyId(String(coOf(f.location_id) || 'all'));
+      queryClient.invalidateQueries({ queryKey: ['landscape'] }); toast.success(res?.data?.message || 'Saved.'); setForm(null); setQuick(null);
+    },
     onError: (e) => { setErrors(e.response?.data?.errors ?? {}); toast.error(apiMessage(e, 'Could not save.')); },
+  });
+  const quickM = useMutation({
+    mutationFn: (q) => api.post('/customers', { name: q.name, phone: q.phone || null, type: 'retail', location_id: form?.location_id || null }, withCompany(custCo || activeCompany?.id)),
+    onSuccess: async (res) => {
+      const c = res?.data?.data;
+      await queryClient.invalidateQueries({ queryKey: ['landscape-form'] });
+      if (c) setForm((f) => ({ ...f, customer_id: c.id, customer_name: c.name, customer_phone: c.phone ?? '' }));
+      setQuick(null); toast.success('Customer added.');
+    },
+    onError: (e) => setQuick((q) => ({ ...q, error: e.response?.data?.errors?.name?.[0] ?? e.response?.data?.errors?.phone?.[0] ?? apiMessage(e, 'Could not add the customer.') })),
   });
   const delM = useMutation({
     mutationFn: (id) => api.delete(`/landscape/projects/${id}`),
@@ -94,7 +115,19 @@ export default function LandscapeProjectsPage() {
       />
 
       {noDivision && (
-        <Card className="p-4 text-sm text-muted">No branch is marked as a landscape division yet. Open the company page (or Branches &amp; Godowns), add or edit a branch and set <b>Landscape division</b> to Yes.</Card>
+        <Card className="space-y-3 p-4 text-sm">
+          <div className="text-muted">No branch is marked as a landscape division yet. {isSuperAdmin || can('locations.manage') ? 'Choose the branch that does the landscape work and switch it on here:' : <>Ask an admin to open <b>Branches &amp; Godowns</b>, edit a branch and set <b>Landscape division</b> to Yes.</>}</div>
+          {(isSuperAdmin || can('locations.manage')) && (fd?.candidates ?? []).length > 0 && (
+            <ul className="divide-y divide-line/60 rounded-lg border border-line">
+              {fd.candidates.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <span className="font-medium">{isSuperAdmin && c.company ? `${c.company} — ${c.name}` : c.name}</span>
+                  <Button size="sm" variant="outline" disabled={divM.isPending} onClick={() => divM.mutate(c.id)}>Make landscape division</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -115,7 +148,7 @@ export default function LandscapeProjectsPage() {
               {(fd?.statuses ?? Object.keys(STATUS_LABEL)).map((s) => <option key={s} value={s}>{STATUS_LABEL[s] ?? s}</option>)}
             </Select>
           </Field>
-          <Field label="Search" className="sm:col-span-2"><Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Project no., title, customer or site" /></Field>
+          <Field label="Search" className="sm:col-span-2"><Input name="landscape-search" autoComplete="off" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Project no., title, customer or site" /></Field>
         </div>
       </Card>
 
@@ -178,7 +211,19 @@ export default function LandscapeProjectsPage() {
             </Field>
             <Field label="Customer (optional)">
               <Select value={form.customer_id} onChange={pickCustomer}><option value="">Not in the customer list</option>{(fd?.customers ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+              {!quick && can('customers.create') && <button type="button" className="mt-1 text-xs font-medium text-leaf hover:underline" onClick={() => setQuick({ name: form.customer_name || '', phone: form.customer_phone || '', error: '' })}>+ Quick add customer</button>}
             </Field>
+            {quick && (
+              <div className="col-span-full rounded-xl border border-leaf/30 bg-leaf-soft/40 p-3 sm:col-span-2">
+                <div className="mb-2 text-xs font-semibold text-leaf">Quick add customer <span className="font-normal text-muted">(saved to the customer list of this landscape branch)</span></div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Input placeholder="Customer name" value={quick.name} onChange={(e) => setQuick({ ...quick, name: e.target.value, error: '' })} />
+                  <Input placeholder="Phone" value={quick.phone} onChange={(e) => setQuick({ ...quick, phone: e.target.value, error: '' })} />
+                </div>
+                {quick.error && <div className="mt-1 text-xs text-danger">{quick.error}</div>}
+                <div className="mt-2 flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setQuick(null)}>Cancel</Button><Button size="sm" disabled={quickM.isPending || !quick.name.trim()} onClick={() => quickM.mutate(quick)}>Add customer</Button></div>
+              </div>
+            )}
             <Field label="Customer name" error={err('customer_name')}><Input value={form.customer_name} onChange={set('customer_name')} /></Field>
             <Field label="Phone" error={err('customer_phone')}><Input value={form.customer_phone} onChange={set('customer_phone')} /></Field>
             <AreaField label="Site area" error={err('site_area_sqft')} sqft={form.site_area_sqft} onChange={(v) => setForm((x) => ({ ...x, site_area_sqft: v }))} />

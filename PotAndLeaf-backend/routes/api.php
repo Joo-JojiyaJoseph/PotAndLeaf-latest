@@ -168,6 +168,7 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
         // Module 08 — Supplier payments
         // Accounting books — cash, bank, journal
         // Landscape division — landscaping projects
+        Route::post('landscape/divisions/{location}/enable', [\App\Http\Controllers\Api\LandscapeProjectController::class, 'makeDivision']);
         Route::get('landscape/form-data', [\App\Http\Controllers\Api\LandscapeProjectController::class, 'formData']);
         Route::get('landscape/statements', [\App\Http\Controllers\Api\LandscapeStatementController::class, 'show']);
         Route::get('landscape/statements/list', [\App\Http\Controllers\Api\LandscapeStatementController::class, 'index']);

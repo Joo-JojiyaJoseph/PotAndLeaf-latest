@@ -851,7 +851,7 @@ class LandscapeWorkController extends Controller
     /** @return array<string, mixed> */
     private function entryRow(LandscapeWorkEntry $e): array
     {
-        return ['id' => $e->id, 'work_date' => $e->work_date->toDateString(), 'type' => $e->type, 'category' => $e->category, 'name' => $e->name, 'qty' => (float) $e->qty, 'rate' => (float) $e->rate, 'amount' => (float) $e->amount, 'notes' => $e->notes, 'from_daily' => filled($e->statement_id)];
+        return ['id' => $e->id, 'work_date' => $e->work_date->toDateString(), 'type' => $e->type, 'category' => $e->category, 'name' => $e->name, 'qty' => (float) $e->qty, 'rate' => (float) $e->rate, 'amount' => (float) $e->amount, 'notes' => $e->notes, 'from_daily' => filled($e->statement_id), 'linked' => filled($e->movement_id) || filled($e->petty_spend_id)];
     }
 
     /** @return array<string, mixed> */
@@ -862,7 +862,7 @@ class LandscapeWorkController extends Controller
         return [
             'id' => $c->id, 'kind' => $c->kind, 'item_name' => $c->item_name, 'old_value' => $c->old_value, 'new_value' => $c->new_value,
             'price_before' => (float) $c->price_before, 'price_effect' => (float) $c->price_effect, 'price_after' => (float) $c->price_after,
-            'reason' => $c->reason, 'changed_by' => $who, 'at' => optional($c->created_at)->toDateTimeString(),
+            'reason' => $c->reason, 'changed_by' => $who, 'at' => optional($c->created_at)->toDateTimeString(), 'on' => ($c->changed_on ?? $c->created_at)?->toDateString(),
         ];
     }
 

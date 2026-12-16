@@ -33,12 +33,32 @@ class LandscapeProjectController extends Controller
                 ->when($listCompany !== null, fn ($q) => $q->forCompany($listCompany))
                 ->where('is_landscape', true)->where('is_active', true)->orderBy('name')->get()
                 ->map(fn ($l) => ['id' => $l->id, 'name' => $l->name, 'company_id' => $l->company_id, 'company' => $l->company?->name]),
+            // Shown only while no branch is a landscape division yet, so it can be switched on from the Landscape page.
+            'candidates' => Location::query()->with('company:id,name')
+                ->when($listCompany !== null, fn ($q) => $q->forCompany($listCompany))
+                ->where('is_active', true)->where('type', '!=', 'godown')->where(fn ($q) => $q->where('is_landscape', false)->orWhereNull('is_landscape'))
+                ->orderBy('company_id')->orderBy('name')->get()
+                ->map(fn ($l) => ['id' => $l->id, 'name' => $l->name, 'company_id' => $l->company_id, 'company' => $l->company?->name]),
             'services'  => collect(LandscapeProject::SERVICES)->map(fn ($label, $key) => ['value' => $key, 'label' => $label])->values(),
             'statuses'  => LandscapeProject::STATUSES,
             'staff'     => \App\Models\User::query()->companyMembers($companyId, 'active')->orderBy('name')->get()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
             'customers' => Customer::forCompany($customerCompany)->atBranch()->orderBy('name')->limit(500)->get(['id', 'name', 'phone'])
                 ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'phone' => $c->phone]),
         ]);
+    }
+
+    /** Switch a branch on as a landscape division (HO: any company; others: their own). */
+    public function makeDivision(Request $request, Location $location): JsonResponse
+    {
+        $user = $request->user();
+        $own = (string) $location->company_id === (string) $this->company($request)->id;
+        abort_unless($user->is_super_admin || ($own && $user->hasPermission('locations.manage', $location->company_id)), 403);
+        if ($location->type === 'godown') {
+            throw ValidationException::withMessages(['location' => 'A godown cannot be a landscape division. Choose a branch.']);
+        }
+        $location->forceFill(['is_landscape' => true, 'is_active' => true])->save();
+
+        return $this->ok(['id' => $location->id, 'name' => $location->name], $location->name.' is now a landscape division.');
     }
 
     public function index(Request $request): JsonResponse
