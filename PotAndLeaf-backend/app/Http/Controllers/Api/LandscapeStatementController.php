@@ -78,6 +78,9 @@ class LandscapeStatementController extends Controller
             'sites.*.materials.*.name'   => ['nullable', 'string', 'max:120'],
             'sites.*.materials.*.amount' => ['nullable', 'numeric', 'min:0'],
             'sites.*.work_status'   => ['nullable', 'string', 'max:60'],
+            'sites.*.extra'         => ['nullable', 'array', 'max:12'],
+            'sites.*.extra.*.label' => ['nullable', 'string', 'max:60'],
+            'sites.*.extra.*.value' => ['nullable', 'string', 'max:200'],
             'sites.*.bill_amount'   => ['nullable', 'numeric', 'min:0'],
             'sites.*.cash_received' => ['nullable', 'numeric', 'min:0'],
             'other_receipts'  => ['nullable', 'array', 'max:40'],
@@ -104,9 +107,10 @@ class LandscapeStatementController extends Controller
                 'workers' => collect($s['workers'] ?? [])->map(fn ($w) => ['name' => trim((string) ($w['name'] ?? '')), 'wage' => round((float) ($w['wage'] ?? 0), 2)])->filter(fn ($w) => $w['name'] !== '')->values()->all(),
                 'workers_total' => 0.0,
                 'payments' => $payments, 'payments_total' => $sum($payments), 'materials' => $materials, 'materials_total' => $sum($materials),
+                'extra' => collect($s['extra'] ?? [])->filter(fn ($x) => filled($x['label'] ?? null))->map(fn ($x) => ['label' => trim($x['label']), 'value' => trim((string) ($x['value'] ?? ''))])->values()->all(),
                 'work_status' => trim((string) ($s['work_status'] ?? '')), 'bill_amount' => $bill, 'cash_received' => $cash, 'balance' => round($bill - $cash, 2),
             ];
-            if (! $payments && ! $materials && ! $site['workers'] && ! $bill && ! $cash && ($site['project_id'] || ($site['party_name'] === '' && $site['work_status'] === ''))) {
+            if (! $payments && ! $materials && ! $site['workers'] && ! $site['extra'] && ! $bill && ! $cash && ($site['project_id'] || ($site['party_name'] === '' && $site['work_status'] === ''))) {
                 continue; // an empty column, or an active project nothing happened on today
             }
             $site['workers_total'] = round(collect($site['workers'])->sum('wage'), 2);
@@ -126,6 +130,7 @@ class LandscapeStatementController extends Controller
             $m['bill_amount'] = round($m['bill_amount'] + $site['bill_amount'], 2);
             $m['cash_received'] = round($m['cash_received'] + $site['cash_received'], 2);
             $m['balance'] = round($m['bill_amount'] - $m['cash_received'], 2);
+            $m['extra'] = array_values(array_merge($m['extra'] ?? [], $site['extra']));
             $m['work_status'] = $m['work_status'] !== '' ? $m['work_status'] : $site['work_status'];
             $sites[$at] = $m;
         }
@@ -149,6 +154,89 @@ class LandscapeStatementController extends Controller
         });
 
         return $this->ok(['statement' => $this->row($st), 'synced' => $this->syncedCount($st)], 'Daily statement saved.');
+    }
+
+    /** One project's part of a day's sheet (workers, cash payments, materials), for the project page's day pop-up. */
+    public function projectDay(Request $request, LandscapeProject $landscapeProject): JsonResponse
+    {
+        $this->allow($request, 'landscape.view');
+        abort_unless((string) $landscapeProject->company_id === (string) $this->companyId($request), 404);
+        $date = $request->validate(['date' => ['required', 'date']])['date'];
+        $st = $landscapeProject->location_id
+            ? LandscapeDailyStatement::query()->where('company_id', $landscapeProject->company_id)->where('location_id', $landscapeProject->location_id)->whereDate('statement_date', $date)->first()
+            : null;
+        $site = collect($st?->sites ?? [])->firstWhere('project_id', $landscapeProject->id);
+
+        // Helpers for a quicker form: the latest earlier day's workers, and every worker's last wage on this branch's sheets.
+        $recent = $landscapeProject->location_id
+            ? LandscapeDailyStatement::query()->where('company_id', $landscapeProject->company_id)->where('location_id', $landscapeProject->location_id)->whereDate('statement_date', '<', $date)->orderByDesc('statement_date')->limit(60)->get()
+            : collect();
+        $previous = null;
+        $known = [];
+        foreach ($recent as $r) {
+            foreach ($r->sites ?? [] as $x) {
+                foreach ($x['workers'] ?? [] as $w) {
+                    if (filled($w['name'] ?? null) && ! isset($known[$w['name']]) && (float) ($w['wage'] ?? 0) > 0) {
+                        $known[$w['name']] = (float) $w['wage'];
+                    }
+                }
+                if ($previous === null && ($x['project_id'] ?? null) === $landscapeProject->id && ! empty($x['workers'])) {
+                    $previous = ['date' => $r->statement_date->toDateString(), 'workers' => $x['workers']];
+                }
+            }
+        }
+
+        return $this->ok([
+            'workers' => $site['workers'] ?? [], 'payments' => $site['payments'] ?? [], 'materials' => $site['materials'] ?? [], 'work_status' => $site['work_status'] ?? '', 'extra' => $site['extra'] ?? [],
+            'previous' => $previous, 'known_workers' => collect($known)->map(fn ($wage, $name) => ['name' => $name, 'wage' => $wage])->values()->all(),
+        ]);
+    }
+
+    /** Save one project's day (replaces that project's lines for the day) without touching other sites on the branch's sheet. */
+    public function saveProjectDay(Request $request, LandscapeProject $landscapeProject): JsonResponse
+    {
+        $this->allow($request, 'landscape.manage');
+        $companyId = $this->companyId($request);
+        abort_unless((string) $landscapeProject->company_id === (string) $companyId, 404);
+        if (! in_array($landscapeProject->status, ['approved', 'in_progress'], true) || ! $landscapeProject->location_id) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['date' => 'Work can be entered only for an approved or running project.']);
+        }
+        $in = $request->validate([
+            'date' => ['required', 'date'], 'work_status' => ['nullable', 'string', 'max:60'],
+            'workers' => ['nullable', 'array', 'max:40'], 'workers.*.name' => ['nullable', 'string', 'max:80'], 'workers.*.wage' => ['nullable', 'numeric', 'min:0'],
+            'extra' => ['nullable', 'array', 'max:12'], 'extra.*.label' => ['nullable', 'string', 'max:60'], 'extra.*.value' => ['nullable', 'string', 'max:200'],
+            'payments' => ['nullable', 'array', 'max:40'], 'payments.*.name' => ['nullable', 'string', 'max:120'], 'payments.*.amount' => ['nullable', 'numeric', 'min:0'],
+            'materials' => ['nullable', 'array', 'max:40'], 'materials.*.name' => ['nullable', 'string', 'max:120'], 'materials.*.amount' => ['nullable', 'numeric', 'min:0'],
+        ]);
+        $loc = $landscapeProject->location_id;
+        $st = LandscapeDailyStatement::query()->where('company_id', $companyId)->where('location_id', $loc)->whereDate('statement_date', $in['date'])->first();
+        $previous = LandscapeDailyStatement::query()->where('company_id', $companyId)->where('location_id', $loc)->whereDate('statement_date', '<', $in['date'])->orderByDesc('statement_date')->first();
+
+        $sites = collect($st?->sites ?? [])->map(fn ($x) => $x)->all();
+        $mine = [
+            'project_id' => $landscapeProject->id, 'party_name' => $landscapeProject->customer_name ?: $landscapeProject->title,
+            'work_type' => LandscapeProject::SERVICES[$landscapeProject->service_type] ?? $landscapeProject->service_type,
+            'sqft' => $landscapeProject->site_area_sqft !== null ? (float) $landscapeProject->site_area_sqft : null,
+            'workers' => $in['workers'] ?? [], 'payments' => $in['payments'] ?? [], 'materials' => $in['materials'] ?? [], 'work_status' => $in['work_status'] ?? '', 'extra' => $in['extra'] ?? [],
+            'bill_amount' => 0, 'cash_received' => 0,
+        ];
+        $at = collect($sites)->search(fn ($x) => ($x['project_id'] ?? null) === $landscapeProject->id);
+        if ($at !== false) {
+            // keep the bill / cash-received figures typed elsewhere for this site
+            $mine['bill_amount'] = $sites[$at]['bill_amount'] ?? 0;
+            $mine['cash_received'] = $sites[$at]['cash_received'] ?? 0;
+            $sites[$at] = $mine;
+        } else {
+            $sites[] = $mine;
+        }
+        $request->merge([
+            'date' => $in['date'], 'location_id' => $loc,
+            'opening_balance' => $st ? (float) $st->opening_balance : ($previous ? (float) $previous->closing_balance : 0),
+            'notes' => $st?->notes, 'sites' => array_values($sites),
+            'other_receipts' => $st?->other_receipts ?? [], 'other_payments' => $st?->other_payments ?? [],
+        ]);
+
+        return $this->save($request);
     }
 
     public function destroy(Request $request, LandscapeDailyStatement $landscapeDailyStatement): JsonResponse

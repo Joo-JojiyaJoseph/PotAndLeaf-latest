@@ -33,7 +33,7 @@ return new class extends Migration
             $t->uuid('id')->primary();
             $t->foreignId('company_id')->constrained()->cascadeOnDelete();
             $t->foreignUuid('project_id')->constrained('landscape_projects')->cascadeOnDelete();
-            $t->string('kind', 12);               // area | plant | size | category | extra_work
+            $t->string('kind', 12);               // area | plant | size | category | extra_work | other
             $t->string('item_name', 160)->nullable();
             $t->string('old_value', 160)->nullable();
             $t->string('new_value', 160)->nullable();
@@ -67,7 +67,7 @@ return new class extends Migration
             $t->foreignId('company_id')->constrained()->cascadeOnDelete();
             $t->uuid('location_id')->nullable();
             $t->uuid('project_id')->nullable();
-            $t->string('scope', 10)->default('person');   // person | team
+            $t->string('scope', 10)->default('person');   // person (in a project) | project (the whole project) | team (old entries)
             $t->unsignedBigInteger('user_id')->nullable();
             $t->string('given_to', 120);
             $t->decimal('amount', 14, 2);

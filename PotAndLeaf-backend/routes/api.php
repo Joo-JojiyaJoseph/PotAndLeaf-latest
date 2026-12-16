@@ -172,6 +172,8 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
         Route::get('landscape/form-data', [\App\Http\Controllers\Api\LandscapeProjectController::class, 'formData']);
         Route::get('landscape/statements', [\App\Http\Controllers\Api\LandscapeStatementController::class, 'show']);
         Route::get('landscape/statements/list', [\App\Http\Controllers\Api\LandscapeStatementController::class, 'index']);
+        Route::get('landscape/projects/{landscapeProject}/day', [\App\Http\Controllers\Api\LandscapeStatementController::class, 'projectDay']);
+        Route::put('landscape/projects/{landscapeProject}/day', [\App\Http\Controllers\Api\LandscapeStatementController::class, 'saveProjectDay']);
         Route::put('landscape/statements', [\App\Http\Controllers\Api\LandscapeStatementController::class, 'save']);
         Route::delete('landscape/statements/{landscapeDailyStatement}', [\App\Http\Controllers\Api\LandscapeStatementController::class, 'destroy']);
         Route::get('landscape/projects', [\App\Http\Controllers\Api\LandscapeProjectController::class, 'index']);

@@ -65,7 +65,6 @@ const GROUPS = [
       { key: 'backorders', label: 'Backorders (Waiting)', to: '/backorders', icon: ClockIcon, permission: 'backorder.view' },
       { key: 'rentals', label: 'Plant Rental', to: '/rentals', icon: GiftIcon, permission: 'rental.view' },
       { key: 'landscape', label: 'Landscape Projects', to: '/landscape', end: true, icon: SparklesIcon, permission: 'landscape.view', needsLandscape: true },
-      { key: 'landscape-daily', label: 'Landscape Daily Statement', to: '/landscape/daily', icon: ClipboardDocumentListIcon, permission: 'landscape.view', needsLandscape: true },
       { key: 'customers', label: 'Customers', to: '/customers', icon: UsersIcon, permission: 'customers.view' },
       { key: 'receipts', label: 'Money from Customers', to: '/receipts', icon: ReceiptRefundIcon, permission: 'receipts.view' },
       { key: 'loyalty', label: 'Loyalty Points', icon: SparklesIcon, to: '/loyalty', permission: 'loyalty.view' },

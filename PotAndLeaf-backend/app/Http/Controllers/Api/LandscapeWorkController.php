@@ -41,9 +41,12 @@ class LandscapeWorkController extends Controller
     {
         $this->allow($request, 'landscape.view');
         $companyId = $request->attributes->get('company')->id;
-        $rows = \App\Models\Product::forCompany($companyId)->where('status', 'active')->with('unit:id,short_name,name')->orderBy('name')->limit(3000)
-            ->get(['id', 'sku', 'name', 'retail_price', 'unit_id', 'images'])
-            ->map(fn ($p) => ['id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'retail_price' => (float) $p->retail_price, 'unit' => $p->unit?->short_name ?? $p->unit?->name, 'image' => \App\Support\Media\MediaUrl::resolveMany($p->images ?? [])[0] ?? null]);
+        $rows = \App\Models\Product::forCompany($companyId)->where('status', 'active')->with(['unit:id,short_name,name', 'category:id,name'])->orderBy('name')->limit(3000)
+            ->get(['id', 'sku', 'name', 'retail_price', 'unit_id', 'images', 'category_id', 'length_cm', 'width_cm', 'height_cm'])
+            ->map(fn ($p) => ['id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'retail_price' => (float) $p->retail_price, 'unit' => $p->unit?->short_name ?? $p->unit?->name,
+                'category' => $p->category?->name,
+                'size' => collect([['H', $p->height_cm], ['L', $p->length_cm], ['W', $p->width_cm]])->filter(fn ($x) => (float) $x[1] > 0)->map(fn ($x) => $x[0].' '.rtrim(rtrim(number_format((float) $x[1], 1, '.', ''), '0'), '.').' cm')->implode(' × ') ?: null,
+                'image' => \App\Support\Media\MediaUrl::resolveMany($p->images ?? [])[0] ?? null]);
 
         return $this->ok($rows);
     }
@@ -499,6 +502,7 @@ class LandscapeWorkController extends Controller
                 ->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'sku' => $x->sku, 'unit' => $x->unit?->short_name ?: $x->unit?->name, 'rate' => (float) $x->retail_price, 'stock' => (float) $x->current_stock, 'image' => \App\Support\Media\MediaUrl::resolveMany($x->images ?? [])[0] ?? null])->values(),
             'expense_categories' => collect(self::EXPENSE_CATEGORIES)->map(fn ($l, $k) => ['value' => $k, 'label' => $l])->values(),
             'changes'  => $p->changes()->orderByDesc('created_at')->orderByDesc('id')->get()->map(fn ($c) => $this->changeRow($c))->values(),
+            'day_notes' => $this->dayNotes($p),
             'payments' => LandscapePayment::where('project_id', $p->id)->orderByDesc('paid_on')->orderByDesc('created_at')->get()->map(fn ($x) => ['id' => $x->id, 'amount' => (float) $x->amount, 'mode' => $x->mode, 'paid_on' => $x->paid_on->toDateString(), 'note' => $x->note, 'status' => $x->status])->values(),
             'movements' => LandscapePlantMovement::where('project_id', $p->id)->orderByDesc('moved_on')->orderByDesc('created_at')->get()->map(fn ($x) => $this->movementRow($x))->values(),
             'petty_cash' => \App\Models\LandscapePettyCash::where('company_id', $companyId)->where('project_id', $p->id)->orderByDesc('given_on')->get()->map(fn ($x) => app(LandscapeExtrasController::class)->pettyRow($x))->values(),
@@ -517,7 +521,7 @@ class LandscapeWorkController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function report(LandscapeProject $p): array
+    public function report(LandscapeProject $p): array
     {
         $approved = $p->approved_estimate_id ? LandscapeEstimate::find($p->approved_estimate_id) : null;
         $entries = $p->entries()->get();
@@ -831,6 +835,8 @@ class LandscapeWorkController extends Controller
             'lead_source' => $p->lead_source, 'plan_type' => $p->plan_type ?: 'none', 'plan_type_label' => LandscapeProject::PLAN_TYPES[$p->plan_type ?: 'none'] ?? '', 'requirements' => $p->requirements, 'items_needed' => $p->items_needed, 'plan_files' => array_values($p->plan_files ?? []),
             'report_sent_at' => optional($p->report_sent_at)->toDateTimeString(),
             'signed_at' => optional($p->signed_at)->toDateTimeString(), 'extra_amount' => (float) $p->extra_amount, 'extra_note' => $p->extra_note, 'final_discount' => (float) $p->final_discount,
+            'cover' => (collect($p->plan_files ?? [])->first(fn ($f) => preg_match('/\.(jpe?g|png|webp|gif)$/i', (string) ($f['name'] ?? $f['path'] ?? ''))))['url'] ?? null,
+            'created_at' => optional($p->created_at)->toDateString(), 'approved_on' => optional($p->approved_at)->toDateString(),
             'approved_estimate_id' => $p->approved_estimate_id, 'completed_at' => optional($p->completed_at)->toDateString(), 'completion_note' => $p->completion_note,
         ];
     }
@@ -862,11 +868,26 @@ class LandscapeWorkController extends Controller
         return [
             'id' => $c->id, 'kind' => $c->kind, 'item_name' => $c->item_name, 'old_value' => $c->old_value, 'new_value' => $c->new_value,
             'price_before' => (float) $c->price_before, 'price_effect' => (float) $c->price_effect, 'price_after' => (float) $c->price_after,
-            'reason' => $c->reason, 'changed_by' => $who, 'at' => optional($c->created_at)->toDateTimeString(), 'on' => ($c->changed_on ?? $c->created_at)?->toDateString(),
+            'reason' => $c->reason, 'changed_by' => $who, 'at' => optional($c->created_at)->toDateTimeString(), 'on' => ($c->changed_on ?? $c->created_at)?->toDateString(), 'extra' => $c->extra ?? [],
         ];
     }
 
     /** @return array<string, mixed> */
+    /** Per-day status and custom fields typed on the project's daily work. @return list<array<string, mixed>> */
+    private function dayNotes(LandscapeProject $p): array
+    {
+        if (! $p->location_id) {
+            return [];
+        }
+
+        return \App\Models\LandscapeDailyStatement::query()->where('company_id', $p->company_id)->where('location_id', $p->location_id)->orderByDesc('statement_date')->limit(400)->get()
+            ->map(function ($st) use ($p) {
+                $site = collect($st->sites ?? [])->firstWhere('project_id', $p->id);
+
+                return $site && (filled($site['work_status'] ?? null) || ! empty($site['extra'])) ? ['date' => $st->statement_date->toDateString(), 'work_status' => $site['work_status'] ?? '', 'extra' => $site['extra'] ?? []] : null;
+            })->filter()->values()->all();
+    }
+
     private function movementRow(LandscapePlantMovement $m): array
     {
         return [

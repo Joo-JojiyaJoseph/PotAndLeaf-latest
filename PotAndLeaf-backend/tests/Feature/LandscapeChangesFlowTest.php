@@ -134,20 +134,21 @@ it('credits a customer payment straight to the main bank account and notes it in
     expect($c->json('data.report.advance_received'))->toBe(0)->and(AccountingTransaction::where('source_type', 'landscape_payment')->first()->status)->toBe('cancelled');
 });
 
-it('records petty cash for a person on a project or for the whole team, in the landscape cash book', function () {
+it('records petty cash for a person in a project or for the whole project, in the landscape cash book', function () {
     $id = lcApproved($this);
     lcCash($this, 8000);
     $r1 = lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'person', 'given_to' => 'Ravi', 'project_id' => $id, 'amount' => 2000])->assertCreated();
-    $r2 = lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'team', 'amount' => 5000, 'note' => 'Week 1'])->assertCreated();
-    expect($r2->json('data.given_to'))->toBe('Landscape team');
+    $r2 = lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'project', 'project_id' => $id, 'amount' => 5000, 'note' => 'Week 1'])->assertCreated();
+    expect($r2->json('data.given_to'))->toContain('Villa');
     $v = AccountingTransaction::where('source_type', 'landscape_petty_cash')->get();
     expect($v)->toHaveCount(2)->and($v->every(fn ($x) => $x->voucher_type === 'cash_payment' && $x->location_id === $this->div->id))->toBeTrue();
     // a person needs a name
-    lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'person', 'amount' => 100])->assertStatus(422);
+    lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'person', 'project_id' => $id, 'amount' => 100])->assertStatus(422);
+    lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'project', 'amount' => 100])->assertStatus(422);
 
-    expect(lc($this, 'get', "/api/landscape/petty-cash?project_id=$id")->json('data.given_total'))->toBe(2000);
+    expect(lc($this, 'get', "/api/landscape/petty-cash?project_id=$id")->json('data.given_total'))->toBe(7000);
     lc($this, 'delete', '/api/landscape/petty-cash/'.$r1->json('data.id'))->assertOk();
-    expect(lc($this, 'get', "/api/landscape/petty-cash?project_id=$id")->json('data.given_total'))->toBe(0);
+    expect(lc($this, 'get', "/api/landscape/petty-cash?project_id=$id")->json('data.given_total'))->toBe(5000);
     expect(AccountingTransaction::where('source_type', 'landscape_petty_cash')->where('status', 'posted')->count())->toBe(1);
 });
 
@@ -240,11 +241,11 @@ it('shows the area in square meter with square feet in brackets on the quotation
 it('refuses petty cash when the landscape cash book does not hold that much', function () {
     $id = lcApproved($this);
     lcCash($this, 3000);
-    $r = lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'team', 'amount' => 3500])->assertStatus(422);
+    $r = lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'project', 'project_id' => $id, 'amount' => 3500])->assertStatus(422);
     expect($r->json('errors.amount.0'))->toContain('3,000.00');
-    lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'team', 'amount' => 3000])->assertCreated();
+    lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'project', 'project_id' => $id, 'amount' => 3000])->assertCreated();
     // the book is now empty
-    lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'team', 'amount' => 1])->assertStatus(422);
+    lc($this, 'post', '/api/landscape/petty-cash', ['scope' => 'project', 'project_id' => $id, 'amount' => 1])->assertStatus(422);
     expect(lc($this, 'get', '/api/landscape/petty-cash')->json('data.cash_available'))->toBe(0);
 });
 
@@ -324,4 +325,61 @@ it('dates a change to the daily sheet day it was entered on', function () {
     expect($r->json('data.changes.0.on'))->toBe('2026-12-10');
     $r2 = lc($this, 'post', "/api/landscape/projects/$id/changes", ['kind' => 'extra_work', 'item_name' => 'Another', 'price_effect' => 100])->assertCreated();
     expect(collect($r2->json('data.changes'))->pluck('on')->filter()->count())->toBe(2);
+});
+
+
+it('saves one project\'s daily work from the project page without touching other sites on the sheet', function () {
+    $id = lcApproved($this);
+    lc($this, 'post', "/api/landscape/projects/$id/sign")->assertOk();
+    $day = now()->toDateString();
+    // first day starts the project, and its labour / cash / material lines become project cost
+    $r = lc($this, 'put', "/api/landscape/projects/$id/day", ['date' => $day, 'work_status' => 'Started', 'workers' => [['name' => 'Ravi', 'wage' => 600]], 'payments' => [['name' => 'Auto', 'amount' => 150]], 'materials' => [['name' => 'Soil', 'amount' => 400]]])->assertOk();
+    $p = lc($this, 'get', "/api/landscape/projects/$id")->json('data');
+    expect($p['project']['status'])->toBe('in_progress')->and($p['report']['expenses'] + $p['report']['labour'])->toBe(1150);
+    // reading it back, then saving again replaces (not duplicates) the project's lines
+    $g = lc($this, 'get', "/api/landscape/projects/$id/day?date=$day")->assertOk();
+    expect($g->json('data.workers.0.name'))->toBe('Ravi')->and($g->json('data.materials.0.amount'))->toBe(400);
+    lc($this, 'put', "/api/landscape/projects/$id/day", ['date' => $day, 'workers' => [['name' => 'Ravi', 'wage' => 700]], 'payments' => [], 'materials' => []])->assertOk();
+    $p = lc($this, 'get', "/api/landscape/projects/$id")->json('data');
+    expect($p['report']['expenses'] + $p['report']['labour'])->toBe(700);
+});
+
+
+it('keeps custom fields on a change and on a day, and offers earlier workers and wages', function () {
+    $id = lcApproved($this);
+    lc($this, 'post', "/api/landscape/projects/$id/sign")->assertOk();
+    $d1 = now()->subDay()->toDateString();
+    $d2 = now()->toDateString();
+    lc($this, 'put', "/api/landscape/projects/$id/day", ['date' => $d1, 'work_status' => 'Started', 'workers' => [['name' => 'Ravi', 'wage' => 650]], 'extra' => [['label' => 'Weather', 'value' => 'Rainy'], ['label' => '', 'value' => 'ignored']]])->assertOk();
+    $g = lc($this, 'get', "/api/landscape/projects/$id/day?date=$d2")->assertOk();
+    expect($g->json('data.previous.workers.0.name'))->toBe('Ravi')->and($g->json('data.known_workers.0.wage'))->toBe(650);
+    $back = lc($this, 'get', "/api/landscape/projects/$id/day?date=$d1")->json('data');
+    expect($back['extra'])->toHaveCount(1)->and($back['extra'][0]['label'])->toBe('Weather');
+    // the project page carries the day's status and custom fields
+    $notes = lc($this, 'get', "/api/landscape/projects/$id")->json('data.day_notes');
+    expect($notes[0]['work_status'])->toBe('Started')->and($notes[0]['extra'][0]['value'])->toBe('Rainy');
+    // a change with its own custom fields
+    $c = lc($this, 'post', "/api/landscape/projects/$id/changes", ['kind' => 'extra_work', 'item_name' => 'Path', 'price_effect' => 100, 'extra' => [['label' => 'Approved by', 'value' => 'Mr. Nair']]])->assertCreated();
+    expect($c->json('data.changes.0.extra.0.value'))->toBe('Mr. Nair');
+});
+
+it('gives the list page stage counts, total profit and the dates for the step bar', function () {
+    $id = lcApproved($this, 'Garden');
+    $list = lc($this, 'get', '/api/landscape/projects')->assertOk()->json();
+    expect($list['summary']['by_status']['approved'])->toBe(1);
+    expect($list['summary'])->toHaveKey('profit');
+    $show = lc($this, 'get', "/api/landscape/projects/{$id}")->assertOk()->json('data.project');
+    expect($show['created_at'])->not->toBeNull();
+    expect($show['approved_on'])->not->toBeNull();
+});
+
+it('records a free-form change of any kind, with or without a price', function () {
+    $id = lcApproved($this, 'Lawn');
+    lcStart($this, $id);
+    lc($this, 'post', "/api/landscape/projects/{$id}/changes", ['kind' => 'other', 'item_name' => 'Pot size', 'old_value' => '6 inch', 'new_value' => '8 inch'])->assertSuccessful();
+    lc($this, 'post', "/api/landscape/projects/{$id}/changes", ['kind' => 'other', 'item_name' => 'Lighting', 'new_value' => '6 lamps', 'price_effect' => 1200])->assertSuccessful();
+    lc($this, 'post', "/api/landscape/projects/{$id}/changes", ['kind' => 'other'])->assertStatus(422);
+    $rows = lc($this, 'get', "/api/landscape/projects/{$id}")->json('data.changes');
+    expect(count($rows))->toBe(2);
+    expect(collect($rows)->pluck('price_effect')->sort()->values()->all())->toEqual([0, 1200]);
 });

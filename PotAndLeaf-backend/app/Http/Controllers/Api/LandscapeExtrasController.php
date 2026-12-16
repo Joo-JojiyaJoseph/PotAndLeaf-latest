@@ -93,7 +93,7 @@ class LandscapeExtrasController extends Controller
         $this->own($request, $landscapeProject);
         $this->assertWorking($landscapeProject);
         $d = $request->validate([
-            'kind'         => ['required', Rule::in(['area', 'plant', 'size', 'category', 'extra_work'])],
+            'kind'         => ['required', Rule::in(['area', 'plant', 'size', 'category', 'extra_work', 'other'])],
             'item_name'    => ['nullable', 'string', 'max:160'],
             'old_value'    => ['nullable', 'string', 'max:160'],
             'new_value'    => ['nullable', 'string', 'max:160'],
@@ -105,10 +105,14 @@ class LandscapeExtrasController extends Controller
             'price_effect' => ['nullable', 'numeric', 'min:-99999999', 'max:99999999'],
             'reason'       => ['nullable', 'string', 'max:500'],
             'changed_on'   => ['nullable', 'date'],
+            'extra'        => ['nullable', 'array', 'max:12'],
+            'extra.*.label' => ['nullable', 'string', 'max:60'],
+            'extra.*.value' => ['nullable', 'string', 'max:200'],
         ]);
         $approved = LandscapeEstimate::with('items')->find($landscapeProject->approved_estimate_id);
         $gstFactor = 1 + ((float) ($approved?->gst_percent ?? 0)) / 100;
-        $row = ['kind' => $d['kind'], 'item_name' => $d['item_name'] ?? null, 'reason' => $d['reason'] ?? null, 'changed_on' => $d['changed_on'] ?? now()->toDateString()];
+        $row = ['kind' => $d['kind'], 'item_name' => $d['item_name'] ?? null, 'reason' => $d['reason'] ?? null, 'changed_on' => $d['changed_on'] ?? now()->toDateString(),
+            'extra' => collect($d['extra'] ?? [])->filter(fn ($x) => filled($x['label'] ?? null))->map(fn ($x) => ['label' => trim($x['label']), 'value' => trim((string) ($x['value'] ?? ''))])->values()->all()];
         $effect = isset($d['price_effect']) && $d['price_effect'] !== '' ? (float) $d['price_effect'] : null;
 
         if ($d['kind'] === 'area') {
@@ -136,6 +140,10 @@ class LandscapeExtrasController extends Controller
             if ($d['kind'] === 'extra_work') {
                 if (blank($d['item_name'] ?? null) || $effect === null || $effect <= 0) {
                     throw ValidationException::withMessages(['item_name' => 'Say what the extra work is and its price.']);
+                }
+            } elseif ($d['kind'] === 'other') {
+                if (blank($d['item_name'] ?? null)) {
+                    throw ValidationException::withMessages(['item_name' => 'Say what changed.']);
                 }
             } elseif (blank($d['new_value'] ?? null)) {
                 throw ValidationException::withMessages(['new_value' => 'Enter the new '.$d['kind'].'.']);
@@ -241,18 +249,15 @@ class LandscapeExtrasController extends Controller
         $this->allow($request, 'landscape.manage');
         $companyId = $request->attributes->get('company')->id;
         $d = $request->validate([
-            'scope'      => ['required', Rule::in(['person', 'team'])],
+            'scope'      => ['required', Rule::in(['person', 'project'])],   // a person in the project, or the project as a whole
             'user_id'    => ['nullable', 'integer'],
             'given_to'   => ['nullable', 'string', 'max:120'],
-            'project_id' => ['nullable', 'uuid'],
+            'project_id' => ['required', 'uuid'],
             'amount'     => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'given_on'   => ['nullable', 'date'],
             'note'       => ['nullable', 'string', 'max:300'],
         ]);
-        $project = null;
-        if (filled($d['project_id'] ?? null)) {
-            $project = LandscapeProject::query()->where('company_id', $companyId)->findOrFail($d['project_id']);
-        }
+        $project = LandscapeProject::query()->where('company_id', $companyId)->findOrFail($d['project_id']);
         $name = $d['given_to'] ?? null;
         if ($d['scope'] === 'person') {
             if (filled($d['user_id'] ?? null)) {
@@ -264,7 +269,7 @@ class LandscapeExtrasController extends Controller
                 throw ValidationException::withMessages(['given_to' => 'Choose who gets the cash.']);
             }
         } else {
-            $name = $name ?: 'Landscape team';
+            $name = $name ?: $project->project_no.' '.$project->title;
         }
         $locationId = $this->pettyLocation($companyId, $project);
         $available = $this->cashAt($companyId, $locationId);
@@ -457,7 +462,7 @@ class LandscapeExtrasController extends Controller
         $back = round((float) $live->where('kind', 'return')->sum('amount'), 2);
 
         return [
-            'id' => $r->id, 'scope' => $r->scope, 'given_to' => $r->given_to, 'user_id' => $r->user_id, 'project_id' => $r->project_id, 'amount' => (float) $r->amount,
+            'id' => $r->id, 'scope' => $r->scope, 'given_to' => $r->given_to, 'user_id' => $r->user_id, 'project_id' => $r->project_id, 'project' => $r->project_id ? LandscapeProject::query()->whereKey($r->project_id)->value('title') : null, 'amount' => (float) $r->amount,
             'given_on' => $r->given_on->toDateString(), 'note' => $r->note, 'status' => $r->status,
             'spent' => $spent, 'handed_back' => $back, 'balance' => round((float) $r->amount - $spent - $back, 2),
             'lines' => $lines->map(fn ($l) => ['id' => $l->id, 'kind' => $l->kind, 'what' => $l->what, 'category' => $l->category, 'amount' => (float) $l->amount, 'spent_on' => $l->spent_on->toDateString(), 'status' => $l->status, 'project_id' => $l->project_id])->values(),

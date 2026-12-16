@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftIcon, CheckCircleIcon, PencilSquareIcon, PlayIcon, PlusIcon, PrinterIcon, TrashIcon, ChatBubbleLeftRightIcon } from '@heroicons/react/24/outline';
+import { ArrowLeftIcon, BanknotesIcon, ChartBarIcon, CheckCircleIcon, ClockIcon, CurrencyRupeeIcon, WalletIcon, PencilSquareIcon, PlayIcon, PlusIcon, PrinterIcon, TrashIcon, ChatBubbleLeftRightIcon } from '@heroicons/react/24/outline';
 import api from '../../lib/api';
 import { useToast } from '../../lib/toast';
 import { useConfirm } from '../../lib/confirm';
@@ -10,17 +10,17 @@ import SearchSelect from '../../components/SearchSelect';
 import { Badge, Button, Card, Field, Input, Modal, Select, Spinner, StatCard, Textarea } from '../../components/ui';
 import { classNames, formatCurrency, formatDate, todayISO } from '../../lib/format';
 import { estimateFigures } from '../../lib/landscapeCalc';
-import { printLandscapeEstimate, printLandscapeReport, printLandscapeWorkOrder } from '../../lib/landscapePrint';
+import { printLandscapeEstimate, printLandscapeFinalBill, printLandscapeReport, printLandscapeWorkOrder } from '../../lib/landscapePrint';
 import { formatArea } from '../../lib/area';
-import { AreaField, ChangeHistoryCard, FinalBillFields, PaymentsCard, PettyCashCard, PlantsCard, SignCard } from './LandscapeExtras';
+import { AreaField, FinalBillFields, PaymentsCard, ProjectDayPanel, SignCard } from './LandscapeExtras';
+import { TONES, Tile } from './LandscapeUi';
 
 const STATUS_LABEL = { enquiry: 'Enquiry', quoted: 'Quoted', approved: 'Approved', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
 const STATUS_TONE = { enquiry: 'info', quoted: 'warning', approved: 'info', in_progress: 'warning', completed: 'active', cancelled: 'blocked' };
 const EST_TONE = { draft: 'default', sent: 'warning', approved: 'active', superseded: 'inactive', rejected: 'blocked' };
 const ROLE = { brought: 'Brought the work', worked: 'Worked on it', supervised: 'Supervised' };
 const BASIS = { profit: '% of profit', value: '% of work value (ex-GST)', fixed: 'Fixed amount' };
-const TABS = [['estimate', 'Estimate'], ['order', 'Work order'], ['daily', 'Work done'], ['report', 'Profit & commission']];
-const TAB_FOR = { enquiry: 'estimate', quoted: 'estimate', approved: 'order', in_progress: 'daily', completed: 'report', cancelled: 'estimate' };
+const TABS = [['overview', 'Overview'], ['estimate', 'Quotations'], ['work', 'Work'], ['payments', 'Payments'], ['order', 'Documents'], ['report', 'Profit & commission']];
 const blankLine = (kind = 'plant') => ({ kind, product_id: '', name: '', qty: '', unit: 'nos', rate: '' });
 const blankEstimate = (p) => ({ area_sqft: p?.site_area_sqft ?? '', rate_per_sqft: '', planting_cost: '', service_charge: '', other_charge: '', gst_percent: '', discount: '', valid_until: '', notes: '', terms: '', items: [blankLine()] });
 
@@ -48,7 +48,7 @@ export default function LandscapeProjectDetail() {
   const payComM = act((cid) => api.post(`/landscape/commissions/${cid}/pay`));
 
   const approved = useMemo(() => d?.estimates?.find((e) => e.id === d.project.approved_estimate_id), [d]);
-  useEffect(() => { if (d && tab === null) setTab(TAB_FOR[d.project.status] ?? 'estimate'); }, [d, tab]);
+  useEffect(() => { if (d && tab === null) setTab('overview'); }, [d, tab]);
   if (q.isLoading) return <div className="flex justify-center py-24"><Spinner className="size-6" /></div>;
   if (!d) return <div className="p-6 text-sm text-muted">Project not found.</div>;
   const p = d.project;
@@ -60,37 +60,73 @@ export default function LandscapeProjectDetail() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div>
-        <Link to="/landscape" className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeftIcon className="size-4" /> Landscape projects</Link>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">{p.title}</h1>
-            <p className="text-sm text-muted">{p.project_no} · {p.service} · {p.location}</p>
-            <p className="text-sm text-muted">{p.customer_name || 'No customer'}{p.customer_phone ? ` · ${p.customer_phone}` : ''}{p.site_address ? ` · ${p.site_address}` : ''}{p.site_area_sqft ? ` · ${formatArea(p.site_area_sqft)}` : ''}</p>
+      <div className="overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-leaf-soft/70 via-white to-white p-4 shadow-sm sm:p-5">
+        <Link to="/landscape" className="mb-3 inline-flex items-center gap-1 rounded-xl border border-line px-3 py-1.5 text-sm text-muted hover:text-ink"><ArrowLeftIcon className="size-4" /> Back</Link>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="size-20 shrink-0 overflow-hidden rounded-2xl bg-leaf-soft">{p.cover ? <img src={p.cover} alt="" className="size-full object-cover" /> : <span className="flex size-full items-center justify-center text-3xl">🌿</span>}</div>
+            <div className="min-w-0">
+              <h1 className="text-xl font-semibold tracking-tight">{p.title}</h1>
+              <p className="text-sm text-muted">{p.customer_name || 'No customer'} • {p.location}</p>
+              <p className="text-xs text-faint">{p.project_no} · {p.service}{p.customer_phone ? ` · ${p.customer_phone}` : ''}</p>
+            </div>
           </div>
           <Badge tone={STATUS_TONE[p.status] ?? 'default'}>{STATUS_LABEL[p.status] ?? p.status}</Badge>
         </div>
+        <Stepper p={p} live={live} />
       </div>
 
-      <Stepper status={p.status} />
       <Kpis d={d} live={live} />
-      <EnquiryCard d={d} id={id} put={put} fail={fail} closed={closed} />
-      <NextStep d={d} live={live} ctx={ctx} busy={sendM.isPending || approveM.isPending}
-        onMake={() => { go('estimate'); setNewSignal((n) => n + 1); }} onSend={() => sendM.mutate(live.id)} onApprove={() => approveAsk(live)} onGo={go} onFinish={() => { go('daily'); setFinishOpen(true); }} />
 
-      <div className="flex gap-1 overflow-x-auto rounded-xl bg-paper p-1">
+      <div className="flex gap-1 overflow-x-auto rounded-2xl border border-line bg-white p-1.5 shadow-sm">
         {TABS.map(([k, l]) => (
-          <button key={k} type="button" onClick={() => setTab(k)} className={classNames('shrink-0 rounded-lg px-3.5 py-2 text-sm font-medium', tab === k ? 'bg-white text-leaf shadow-sm' : 'text-muted hover:text-ink')}>{l}</button>
+          <button key={k} type="button" onClick={() => setTab(k)} className={classNames('shrink-0 rounded-lg px-3.5 py-2 text-sm font-medium', tab === k ? 'bg-gradient-to-r from-emerald-600 to-leaf text-white shadow-sm' : 'text-muted hover:bg-leaf-soft/60 hover:text-ink')}>{l}</button>
         ))}
       </div>
+
+      {tab === 'overview' && (
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div className="space-y-5 lg:col-span-2">
+            <NextStep d={d} live={live} ctx={ctx} busy={sendM.isPending || approveM.isPending}
+              onMake={() => { go('estimate'); setNewSignal((n) => n + 1); }} onSend={() => sendM.mutate(live.id)} onApprove={() => approveAsk(live)} onGo={go} onDay={() => go('work')} onFinish={() => { go('work'); setFinishOpen(true); }} />
+            <Card className="p-4">
+              <div className="mb-3 text-sm font-semibold">Project summary</div>
+              <dl className="divide-y divide-line/60 text-sm">
+                <div className="flex justify-between py-2"><dt className="text-muted">Site area</dt><dd className="font-medium">{p.site_area_sqft ? formatArea(p.site_area_sqft) : '—'}</dd></div>
+                <div className="flex justify-between py-2"><dt className="text-muted">Service</dt><dd className="font-medium">{p.service}</dd></div>
+                <div className="flex justify-between py-2"><dt className="text-muted">Branch</dt><dd className="font-medium">{p.location}</dd></div>
+                <div className="flex justify-between py-2"><dt className="text-muted">Work order</dt><dd className="font-medium">{p.work_order_no || '—'}</dd></div>
+              </dl>
+            </Card>
+            <Card className="p-4">
+              <div className="mb-2 text-sm font-semibold">Site details</div>
+              <div className="text-sm">{p.site_address || 'No site address yet.'}</div>
+              {p.site_address && <a className="mt-1 inline-block text-xs font-medium text-leaf hover:underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.site_address)}`}>Open in Google Maps</a>}
+              {p.visit_date && <div className="mt-1 text-xs text-muted">Site visit: {formatDate(p.visit_date)}</div>}
+            </Card>
+            <EnquiryCard d={d} id={id} put={put} fail={fail} closed={closed} />
+          </div>
+          <div className="space-y-5">
+            <QuickActions d={d} live={live} approved={approved} ctx={ctx} onGo={go} onStart={() => go('work')} />
+            <ActivityCard d={d} live={live} />
+          </div>
+        </div>
+      )}
 
       {tab === 'estimate' && (
         <EstimateTab newSignal={newSignal} d={d} id={id} closed={closed} locked={Boolean(p.approved_estimate_id)} put={put} fail={fail} ctx={ctx}
           onSend={(e) => sendM.mutate(e.id)} onApprove={approveAsk}
           onDelete={async (e) => { if (await confirm({ title: 'Delete this draft?', message: e.estimate_no, confirmLabel: 'Delete' })) delEstM.mutate(e.id); }} busy={sendM.isPending || approveM.isPending} />
       )}
+      {tab === 'order' && <DocumentsTab d={d} live={live} approved={approved} ctx={ctx} />}
       {tab === 'order' && <OrderTab d={d} id={id} approved={approved} put={put} fail={fail} ctx={ctx} onStart={() => startM.mutate()} />}
-      {tab === 'daily' && <DailyTab finishOpen={finishOpen} setFinishOpen={setFinishOpen} d={d} onDelete={(e) => delEntryM.mutate(e.id)} onComplete={(note, bill) => completeM.mutate({ note, bill })} put={put} fail={fail} ctx={ctx} />}
+      {tab === 'work' && (
+        <div className="space-y-6">
+          {['approved', 'in_progress'].includes(p.status) && <ProjectDayPanel projectId={p.id} />}
+          <DailyTab finishOpen={finishOpen} setFinishOpen={setFinishOpen} d={d} onDelete={(e) => delEntryM.mutate(e.id)} onComplete={(note, bill) => completeM.mutate({ note, bill })} put={put} fail={fail} ctx={ctx} />
+        </div>
+      )}
+      {tab === 'payments' && <PaymentsCard d={d} put={put} fail={fail} ctx={ctx} />}
       {tab === 'report' && <ReportTab d={d} id={id} put={put} fail={fail} ctx={ctx} onDeleteCom={(c) => delComM.mutate(c.id)} onPay={(c) => payComM.mutate(c.id)} />}
     </div>
   );
@@ -106,10 +142,12 @@ function EnquiryCard({ d, id, put, fail, closed }) {
   const removeM = useMutation({ mutationFn: (path) => api.delete(`/landscape/projects/${id}/plan-files`, { data: { path } }), onSuccess: put, onError: fail });
   const files = p.plan_files ?? [];
   const nothing = !p.lead_source && (!p.plan_type || p.plan_type === 'none') && !p.requirements && !p.items_needed && !files.length;
+  const [show, setShow] = useState(!['in_progress', 'completed'].includes(p.status));
   if (nothing && (closed || !d.can.manage)) return null;
+  if (!show) return <button type="button" onClick={() => setShow(true)} className="flex w-full items-center justify-between rounded-2xl border border-line bg-white px-4 py-2.5 text-left text-sm font-semibold text-muted hover:text-ink"><span>Enquiry details</span><span className="text-xs font-normal">Show</span></button>;
   return (
     <Card className="p-4">
-      <div className="mb-2 text-sm font-semibold">Enquiry details</div>
+      <div className="mb-2 flex items-center justify-between text-sm font-semibold"><span>Enquiry details</span>{['in_progress', 'completed'].includes(p.status) && <button type="button" className="text-xs font-normal text-muted hover:text-ink" onClick={() => setShow(false)}>Hide</button>}</div>
       <div className="grid gap-3 text-sm sm:grid-cols-2">
         <div><div className="microlabel text-faint">Lead source</div>{p.lead_source || '—'}</div>
         <div><div className="microlabel text-faint">Plan wanted</div>{p.plan_type_label || 'No plan'}</div>
@@ -141,34 +179,35 @@ function EnquiryCard({ d, id, put, fail, closed }) {
 function Kpis({ d, live }) {
   const p = d.project;
   const value = d.report?.contract_value || live?.total || p.quoted_amount || 0;
-  const received = d.report?.advance_received ?? p.advance_received;
-  const items = [['Job value', formatCurrency(value)], ['Received so far', formatCurrency(received)], ['Balance to collect', formatCurrency(value - received)]];
-  if (d.can.finance && p.approved_estimate_id) items.push(['Cost so far', formatCurrency(d.report?.actual_cost)], ['Profit so far', formatCurrency(d.report?.profit)]);
+  const received = d.report?.advance_received ?? p.advance_received ?? 0;
+  const show = d.can.finance && p.approved_estimate_id;
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-      {items.map(([l, v]) => <div key={l} className="rounded-xl border border-line bg-white px-3 py-2"><div className="microlabel text-faint">{l}</div><div className="tnum text-base font-semibold">{v}</div></div>)}
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <Tile tone="blue" icon={CurrencyRupeeIcon} label="Job value" value={formatCurrency(value)} />
+      <Tile tone="green" icon={BanknotesIcon} label="Received so far" value={formatCurrency(received)} />
+      <Tile tone="amber" icon={ClockIcon} label="Balance to collect" value={formatCurrency(value - received)} />
+      {show && <Tile tone="rose" icon={WalletIcon} label="Cost so far" value={formatCurrency(d.report?.actual_cost)} />}
+      {show && <Tile tone="violet" icon={ChartBarIcon} label="Profit so far" value={formatCurrency(d.report?.profit)} />}
     </div>
   );
 }
 
 /** One clear thing to do next, whatever stage the job is at. */
-function NextStep({ d, live, ctx, busy, onMake, onSend, onApprove, onGo, onFinish }) {
+function NextStep({ d, live, ctx, busy, onMake, onSend, onApprove, onGo, onFinish, onDay }) {
   const p = d.project;
   const can = d.can.manage;
-  const dailyLink = `/landscape/daily?project=${p.id}&location=${p.location_id ?? ''}`;
   const Btn = ({ children, ...r }) => <Button size="sm" {...r}>{children}</Button>;
-  const Lnk = ({ to, children }) => <Link to={to} className="inline-flex h-9 items-center gap-1 rounded-xl bg-leaf px-3.5 text-sm font-medium text-white hover:bg-leaf-hover">{children}</Link>;
   let title; let hint; let actions = null;
   if (p.status === 'cancelled') return null;
   if (p.status === 'completed') {
     title = 'Work completed'; hint = 'See the profit, print the report and give staff commission.';
     actions = <Btn onClick={() => onGo('report')}>Open profit &amp; commission</Btn>;
   } else if (p.status === 'in_progress') {
-    title = 'Work is running'; hint = 'Enter each day on the Daily work sheet. Press Work finished when the job is done.';
-    actions = can && <><Lnk to={dailyLink}><PlusIcon className="size-4" /> Enter today&apos;s work</Lnk><Btn variant="outline" onClick={onFinish}>Work finished</Btn></>;
+    title = 'Work is running'; hint = 'Open the Work tab and use "Add today\'s work" for each day. Press Work finished when the job is done.';
+    actions = can && <><Btn onClick={onDay}><PlusIcon className="size-4" /> Enter today&apos;s work</Btn><Btn variant="outline" onClick={onFinish}>Work finished</Btn></>;
   } else if (p.status === 'approved') {
     title = 'Estimate approved — work order ready'; hint = p.signed_at ? 'The customer has signed. You can start the work.' : 'Print the work order, get the customer\'s signature, tick "customer signed", then start the work.';
-    actions = <><Btn variant="outline" onClick={() => onGo('order')}>{p.signed_at ? 'Open work order' : 'Print work order / tick signed'}</Btn>{can && p.signed_at && <Lnk to={dailyLink}><PlayIcon className="size-4" /> Start work — enter day 1</Lnk>}</>;
+    actions = <><Btn variant="outline" onClick={() => onGo('order')}>{p.signed_at ? 'Open work order' : 'Print work order / tick signed'}</Btn>{can && p.signed_at && <Btn onClick={onDay}><PlayIcon className="size-4" /> Start work — enter day 1</Btn>}</>;
   } else if (!live) {
     title = 'Step 1 — Price the job'; hint = 'Make an estimate: area, plants and charges.';
     actions = can && <Btn onClick={onMake}><PlusIcon className="size-4" /> Make estimate</Btn>;
@@ -179,31 +218,108 @@ function NextStep({ d, live, ctx, busy, onMake, onSend, onApprove, onGo, onFinis
     title = `Step 2 — Send ${live.estimate_no} to the client`; hint = 'Print it or send it on WhatsApp. You can still edit this draft.';
     actions = <><Btn variant="outline" onClick={() => printLandscapeEstimate({ ...ctx, estimate: live })}><PrinterIcon className="size-4" /> Print</Btn>{can && <Btn disabled={busy} onClick={onSend}><ChatBubbleLeftRightIcon className="size-4" /> Send on WhatsApp</Btn>}{can && <Btn variant="outline" disabled={busy} onClick={onApprove}>Client already agreed</Btn>}</>;
   } else {
-    title = `Step 3 — Waiting for the client (${live.estimate_no})`; hint = 'When the client agrees, approve it. To change the price or discount, open the Estimate tab and press Edit.';
+    title = `Step 3 — Waiting for the client (${live.estimate_no})`; hint = 'When the client agrees, approve it. To change the price or discount, open the Quotations tab and press Edit.';
     actions = <>{can && <Btn disabled={busy} onClick={onApprove}><CheckCircleIcon className="size-4" /> Client approved</Btn>}<Btn variant="outline" onClick={() => onGo('estimate')}>Open estimate / edit</Btn></>;
   }
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-leaf/30 bg-leaf-soft/60 p-4">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-leaf/30 bg-gradient-to-r from-leaf-soft to-white p-4 shadow-sm">
       <div className="min-w-0"><div className="text-sm font-semibold text-leaf">{title}</div><div className="text-sm text-muted">{hint}</div></div>
       <div className="flex flex-wrap gap-2">{actions}</div>
     </div>
   );
 }
 
-function Stepper({ status }) {
-  const steps = [['enquiry', 'Enquiry'], ['quoted', 'Estimate sent'], ['approved', 'Approved'], ['in_progress', 'Working'], ['completed', 'Completed']];
-  const at = Math.max(0, steps.findIndex(([k]) => k === status));
-  if (status === 'cancelled') return null;
+function Stepper({ p, live }) {
+  const steps = [
+    ['enquiry', 'Enquiry', p.created_at],
+    ['quoted', 'Quoted', live?.sent_at?.slice(0, 10) ?? (live ? live.created_at : null)],
+    ['approved', 'Approved', p.approved_on],
+    ['in_progress', 'In progress', p.start_date],
+    ['completed', 'Completed', p.completed_at],
+  ];
+  const at = Math.max(0, steps.findIndex(([k]) => k === p.status));
+  if (p.status === 'cancelled') return <div className="mt-4 text-sm text-danger">This project was cancelled.</div>;
   return (
-    <div className="flex items-center gap-1 overflow-x-auto text-xs">
-      {steps.map(([k, l], i) => (
-        <div key={k} className="flex shrink-0 items-center gap-1">
-          <span className={classNames('flex size-5 items-center justify-center rounded-full text-[10px] font-semibold', i <= at ? 'bg-leaf text-white' : 'bg-paper text-faint')}>{i < at ? '✓' : i + 1}</span>
-          <span className={i <= at ? 'font-medium text-ink' : 'text-faint'}>{l}</span>
-          {i < steps.length - 1 && <span className="mx-1 h-px w-5 bg-line" />}
-        </div>
-      ))}
+    <div className="mt-5 overflow-x-auto">
+      <div className="flex min-w-[460px] items-start">
+        {steps.map(([k, l, dt], i) => (
+          <div key={k} className="flex flex-1 flex-col items-center text-center">
+            <div className="flex w-full items-center">
+              <span className={classNames('h-0.5 flex-1', i === 0 ? 'bg-transparent' : i <= at ? 'bg-leaf' : 'bg-line')} />
+              <span className={classNames('flex size-9 items-center justify-center rounded-full text-sm font-semibold', i < at ? 'bg-leaf text-white' : i === at ? 'bg-leaf text-white ring-4 ring-leaf/20' : 'bg-paper text-faint')}>{i < at ? '✓' : i + 1}</span>
+              <span className={classNames('h-0.5 flex-1', i === steps.length - 1 ? 'bg-transparent' : i < at ? 'bg-leaf' : 'bg-line')} />
+            </div>
+            <div className={classNames('mt-1 text-xs', i <= at ? 'font-semibold text-ink' : 'text-faint')}>{l}</div>
+            <div className="text-[11px] text-muted">{i <= at && dt ? formatDate(dt) : ''}</div>
+          </div>
+        ))}
+      </div>
     </div>
+  );
+}
+
+/** The four things people do most, in one box. */
+function QuickActions({ d, live, approved, ctx, onGo, onStart }) {
+  const p = d.project;
+  const can = d.can.manage;
+  const Row = ({ icon: Icon, tone = 'green', children, ...r }) => <button type="button" className={classNames('flex w-full items-center gap-3 rounded-xl border bg-gradient-to-r px-4 py-2.5 text-left text-sm font-medium transition hover:shadow-md disabled:opacity-50', TONES[tone].card)} {...r}><span className={classNames('flex size-8 items-center justify-center rounded-lg', TONES[tone].chip)}><Icon className="size-5" /></span>{children}</button>;
+  return (
+    <Card className="space-y-2 p-4">
+      <div className="mb-1 text-sm font-semibold">Quick actions</div>
+      {can && ['approved', 'in_progress'].includes(p.status) && <Row icon={PlayIcon} onClick={onStart} disabled={p.status === 'approved' && !p.signed_at}>{p.status === 'approved' ? 'Start work' : "Add today's work"}</Row>}
+      {can && p.status !== 'cancelled' && <Row icon={PlusIcon} tone="violet" onClick={() => onGo('payments')}>Add payment</Row>}
+      {approved && <Row icon={PrinterIcon} tone="blue" onClick={() => printLandscapeWorkOrder({ ...ctx, estimate: approved })}>Print work order</Row>}
+      {!approved && live && <Row icon={PrinterIcon} tone="blue" onClick={() => printLandscapeEstimate({ ...ctx, estimate: live })}>Print quotation</Row>}
+      {d.report?.contract_value > 0 && <Row icon={PrinterIcon} tone="amber" onClick={() => printLandscapeFinalBill({ ...ctx, report: d.report, changes: d.changes, payments: d.payments })}>Print final bill</Row>}
+      {p.status === 'approved' && !p.signed_at && <p className="text-xs text-warning">Tick &quot;customer signed&quot; in Documents before starting the work.</p>}
+    </Card>
+  );
+}
+
+/** Latest things that happened on this project, newest first. */
+function ActivityCard({ d, live }) {
+  const p = d.project;
+  const items = [];
+  const add = (date, text) => { if (date) items.push([String(date).slice(0, 10), text]); };
+  add(p.created_at, 'Enquiry recorded');
+  (d.estimates ?? []).forEach((e) => { add(e.sent_at ?? e.created_at, `Quotation ${e.estimate_no} ${e.sent_at ? 'sent' : 'made'}`); add(e.rejected_at, `Quotation ${e.estimate_no} rejected`); });
+  add(p.approved_on, `Estimate approved · work order ${p.work_order_no ?? ''}`);
+  add(p.signed_at, 'Customer signed the work order');
+  add(p.start_date && ['in_progress', 'completed'].includes(p.status) ? p.start_date : null, 'Work started for this project');
+  (d.payments ?? []).filter((x) => x.status === 'received').forEach((x) => add(x.paid_on, `Payment received ${formatCurrency(x.amount)} (${x.mode})`));
+  (d.movements ?? []).filter((x) => x.status === 'done').forEach((x) => add(x.moved_on, `${x.type === 'return' ? 'Plants returned' : 'Plants sent'}: ${x.product_name}`));
+  (d.changes ?? []).forEach((c) => add(c.on, `Change: ${c.item_name || c.kind}${c.new_value ? ` → ${c.new_value}` : ''}`));
+  add(p.completed_at, 'Work completed');
+  items.sort((a, b) => (a[0] < b[0] ? 1 : -1));
+  void live;
+  return (
+    <Card className="p-4">
+      <div className="mb-2 text-sm font-semibold">Recent activity</div>
+      {items.length === 0 ? <div className="text-sm text-muted">Nothing yet.</div> : (
+        <ul className="space-y-2 text-sm">
+          {items.slice(0, 8).map(([dt, t], i) => <li key={i} className="flex gap-2"><span className="mt-1.5 size-2 shrink-0 rounded-full bg-leaf" /><span><span className="text-muted">{formatDate(dt)}</span> — {t}</span></li>)}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** Everything that can be printed, in one place. */
+function DocumentsTab({ d, live, approved, ctx }) {
+  const docs = [
+    ['Quotation', live ? `${live.estimate_no} · ${formatCurrency(live.total)}` : 'Make an estimate first', live && (() => printLandscapeEstimate({ ...ctx, estimate: live }))],
+    ['Work order', approved ? `${d.project.work_order_no} · ${formatCurrency(approved.total)}` : 'Made when the customer approves', approved && (() => printLandscapeWorkOrder({ ...ctx, estimate: approved }))],
+    ['Final bill', d.report?.contract_value > 0 ? `Contract value ${formatCurrency(d.report.contract_value)}` : 'Available after the estimate is approved', d.report?.contract_value > 0 && (() => printLandscapeFinalBill({ ...ctx, report: d.report, changes: d.changes, payments: d.payments }))],
+  ];
+  return (
+    <Card className="p-4">
+      <div className="mb-2 text-sm font-semibold">Print documents</div>
+      <ul className="divide-y divide-line/60 text-sm">
+        {docs.map(([t, hint, fn]) => (
+          <li key={t} className="flex items-center justify-between gap-3 py-2"><div><div className="font-medium">{t}</div><div className="text-xs text-muted">{hint}</div></div><Button size="sm" variant="outline" disabled={!fn} onClick={fn || undefined}><PrinterIcon className="size-4" /> Print</Button></li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -418,7 +534,7 @@ function OrderTab({ d, id, approved, put, fail, ctx, onStart }) {
     mutationFn: () => api.put(`/landscape/projects/${id}/work-order`, { ...form, advance_received: form.advance_received === '' ? 0 : Number(form.advance_received), start_date: form.start_date || null, end_date: form.end_date || null }),
     onSuccess: (res) => { put(res); setF(null); }, onError: fail,
   });
-  if (!approved) return <Card className="p-8 text-center text-sm text-muted">The work order is made when the client approves an estimate. Go to the <b>Estimate</b> tab and click <b>Client approved</b>.</Card>;
+  if (!approved) return <Card className="p-8 text-center text-sm text-muted">The work order is made when the client approves an estimate. Go to the <b>Quotations</b> tab and click <b>Client approved</b>.</Card>;
   const editable = d.can.manage && p.status !== 'completed' && p.status !== 'cancelled';
   return (
     <div className="space-y-4">
@@ -441,7 +557,6 @@ function OrderTab({ d, id, approved, put, fail, ctx, onStart }) {
           {editable && <Button size="sm" variant="outline" disabled={saveM.isPending || !f} onClick={() => saveM.mutate()}>Save changes</Button>}
           <Button size="sm" variant="outline" onClick={() => printLandscapeWorkOrder({ ...ctx, estimate: approved, project: { ...p, ...form, advance_received: Number(form.advance_received) || 0 } })}><PrinterIcon className="size-4" /> Print for client to sign</Button>
           {d.can.manage && p.status === 'approved' && !p.signed_at && <span className="self-center text-xs text-warning">Tick &quot;customer signed&quot; above to start the work.</span>}
-          {d.can.manage && ['approved', 'in_progress'].includes(p.status) && (p.signed_at || p.status === 'in_progress') && <Link to={`/landscape/daily?project=${p.id}&location=${p.location_id ?? ''}`} className="inline-flex h-9 items-center gap-1 rounded-xl bg-leaf px-3 text-sm font-medium text-white hover:bg-leaf-hover"><PlayIcon className="size-4" /> {p.status === 'approved' ? 'Start work — enter day 1' : 'Enter today\'s work'}</Link>}
         </div>
         {f && <p className="mt-2 text-xs text-warning">Save your changes first.</p>}
       </Card>
@@ -461,32 +576,20 @@ function DailyTab({ finishOpen, setFinishOpen, d, onDelete, onComplete, put, fai
   // Day by day: the day's work entries, plants issued, plants returned and changes recorded.
   const byDay = useMemo(() => {
     const m = {};
-    const day = (k) => (m[k] ??= { rows: [], issued: [], returned: [], changes: [] });
+    const day = (k) => (m[k] ??= { rows: [], issued: [], returned: [], changes: [], note: null });
     (d.entries ?? []).forEach((e) => day(e.work_date).rows.push(e));
     (d.movements ?? []).forEach((x) => (x.type === 'issue' ? day(x.moved_on).issued : day(x.moved_on).returned).push(x));
     (d.changes ?? []).forEach((c) => { const on = c.on || c.at?.slice(0, 10); if (on) day(on).changes.push(c); });
+    (d.day_notes ?? []).forEach((n) => { day(n.date).note = n; });
     return Object.entries(m).sort(([a], [b]) => (a < b ? 1 : -1));
-  }, [d.entries, d.movements, d.changes]);
+  }, [d.entries, d.movements, d.changes, d.day_notes]);
   const working = ['approved', 'in_progress'].includes(p.status);
-  const link = `/landscape/daily?project=${p.id}&location=${p.location_id ?? ''}`;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted">Workers, wages, cash paid and materials come from the <b>Daily work</b> sheet. Enter them there, once a day.</p>
-        {d.can.manage && working && (
-          <div className="flex flex-wrap gap-2">
-            <Link to={link} className="inline-flex h-9 items-center gap-1 rounded-xl bg-leaf px-3 text-sm font-medium text-white hover:bg-leaf-hover"><PlusIcon className="size-4" /> Enter today&apos;s work</Link>
-            {p.status === 'in_progress' && <Button size="sm" variant="outline" onClick={() => setDone('')}><CheckCircleIcon className="size-4" /> Work finished</Button>}
-          </div>
-        )}
-      </div>
+      <h2 className="text-lg font-semibold">What was done, day by day</h2>
       {!working && p.status !== 'completed' && <Card className="p-4 text-sm text-muted">Approve an estimate first. The work starts when you save the first day&apos;s sheet.</Card>}
-      {p.approved_estimate_id && <ChangeHistoryCard d={d} put={put} fail={fail} />}
-      {p.approved_estimate_id && <PlantsCard d={d} put={put} fail={fail} ctx={ctx} />}
-      {p.approved_estimate_id && <PaymentsCard d={d} put={put} fail={fail} ctx={ctx} />}
-      {p.approved_estimate_id && <PettyCashCard projectId={p.id} staff={d.staff ?? []} canManage={d.can.manage} />}
-      {byDay.length === 0 && <Card className="p-8 text-center text-sm text-muted">No work entered yet.</Card>}
+      {byDay.length === 0 && <Card className="p-8 text-center text-sm text-muted">Nothing entered yet. Use the section above to add the first day.</Card>}
       {byDay.map(([day, g]) => {
         const rows = g.rows;
         const mv = (x) => (
@@ -499,6 +602,12 @@ function DailyTab({ finishOpen, setFinishOpen, d, onDelete, onComplete, put, fai
         return (
           <Card key={day} className="overflow-hidden">
             <div className="flex items-center justify-between border-b border-line bg-paper/60 px-4 py-2 text-sm"><b>{formatDate(day)}</b><span className="tnum font-medium">{rows.length ? formatCurrency(rows.reduce((t, r) => t + r.amount, 0)) : ''}</span></div>
+            {g.note && (g.note.work_status || (g.note.extra ?? []).length > 0) && (
+              <div className="border-b border-line/60 px-4 py-1.5 text-xs text-muted">
+                {g.note.work_status && <span className="mr-3 rounded-full bg-leaf-soft px-2 py-0.5 font-medium text-leaf">{g.note.work_status}</span>}
+                {(g.note.extra ?? []).map((x) => <span key={x.label} className="mr-3"><b className="text-ink">{x.label}:</b> {x.value}</span>)}
+              </div>
+            )}
             <ul>
               {rows.length > 0 && head('Work and expenses')}
               {rows.map((e) => (

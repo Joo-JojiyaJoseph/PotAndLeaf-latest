@@ -86,6 +86,9 @@ class LandscapeProjectController extends Controller
                 'open'      => $scope(LandscapeProject::query())->whereIn('status', ['enquiry', 'quoted', 'approved', 'in_progress'])->count(),
                 'quoted'    => (float) $scope(LandscapeProject::query())->whereIn('status', ['quoted', 'approved', 'in_progress'])->sum('quoted_amount'),
                 'completed' => $scope(LandscapeProject::query())->where('status', 'completed')->count(),
+                'by_status' => $scope(LandscapeProject::query())->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status'),
+                // Profit of completed jobs: finance people only.
+                'profit'    => $this->totalProfit($request, $scope),
             ],
             'message' => null,
         ]);
@@ -180,9 +183,30 @@ class LandscapeProjectController extends Controller
     }
 
     /** @return array<string, mixed> */
+    /** Sum of the profit of completed jobs, or null when the user may not see profit. */
+    private function totalProfit(Request $request, \Closure $scope): ?float
+    {
+        $user = $request->user();
+        $projects = $scope(LandscapeProject::query())->where('status', 'completed')->get();
+        $total = 0.0;
+        $any = false;
+        foreach ($projects as $p) {
+            if (! $user->hasPermission('landscape.finance', $p->company_id)) {
+                continue;
+            }
+            $any = true;
+            $total += (float) (app(LandscapeWorkController::class)->report($p)['profit'] ?? 0);
+        }
+
+        return $any || $projects->isEmpty() && $user->hasPermission('landscape.finance', $this->company($request)->id) ? round($total, 2) : null;
+    }
+
     private function row(LandscapeProject $p): array
     {
+        $cover = collect($p->plan_files ?? [])->first(fn ($f) => preg_match('/\.(jpe?g|png|webp|gif)$/i', (string) ($f['name'] ?? $f['path'] ?? '')));
+
         return [
+            'cover' => $cover['url'] ?? null, 'created_at' => optional($p->created_at)->toDateString(),
             'id' => $p->id, 'project_no' => $p->project_no, 'title' => $p->title,
             'company' => $p->relationLoaded('company') ? $p->company?->name : null,
             'location_id' => $p->location_id, 'location' => $p->location?->name,
