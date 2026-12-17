@@ -49,7 +49,7 @@ export default function PurchaseReturnsList() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Purchase returns</h1>
           <p className="text-sm text-muted">Goods you send back to a supplier. When confirmed, the stock goes out and you owe them less{companyHint}.</p>

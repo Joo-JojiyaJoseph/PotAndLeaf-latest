@@ -55,7 +55,7 @@ export default function BulkSplitsList() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Bulk splitting</h1>
           <p className="text-sm text-muted">Turn one big lot (e.g. a sack or a tray) into smaller items you sell. Stock changes when you confirm{companyHint}.</p>

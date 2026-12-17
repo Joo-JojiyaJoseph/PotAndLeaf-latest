@@ -118,20 +118,24 @@ it('adds an extra amount and a discount to the final bill', function () {
     expect($done->json('data.report.contract_value'))->toBe(60000);
 });
 
-it('credits a customer payment straight to the main bank account and notes it in the bank book', function () {
+it('credits cash to the landscaping account and bank money to the main account', function () {
     $id = lcApproved($this);
     lcStart($this, $id);
     $r = lc($this, 'post', "/api/landscape/projects/$id/payments", ['amount' => 20000, 'mode' => 'cash', 'note' => 'Advance'])->assertCreated();
     expect($r->json('data.report.advance_received'))->toBe(20000)->and($r->json('data.report.balance_due'))->toBe(39000);
     $pay = $r->json('data.payments.0');
-    expect($pay['note'])->toContain('main bank account');
+    expect($pay['note'])->toContain('landscaping account');
 
     $v = AccountingTransaction::where('source_type', 'landscape_payment')->first();
-    expect($v->voucher_type)->toBe('bank_receipt')->and($v->status)->toBe('posted')->and($v->location_id)->toBe($this->main->id)
-        ->and($v->narration)->toContain('Villa')->toContain('straight to the main bank account');
+    expect($v->voucher_type)->toBe('cash_receipt')->and($v->status)->toBe('posted')->and($v->location_id)->toBe($this->div->id)
+        ->and($v->narration)->toContain('Villa')->toContain('landscaping cash book');
+
+    $u = lc($this, 'post', "/api/landscape/projects/$id/payments", ['amount' => 5000, 'mode' => 'upi'])->assertCreated();
+    $bank = AccountingTransaction::where('source_type', 'landscape_payment')->where('voucher_type', 'bank_receipt')->first();
+    expect($bank->location_id)->toBe($this->main->id)->and($u->json('data.report.advance_received'))->toBe(25000);
 
     $c = lc($this, 'delete', "/api/landscape/payments/{$pay['id']}")->assertOk();
-    expect($c->json('data.report.advance_received'))->toBe(0)->and(AccountingTransaction::where('source_type', 'landscape_payment')->first()->status)->toBe('cancelled');
+    expect($c->json('data.report.advance_received'))->toBe(5000)->and($v->fresh()->status)->toBe('cancelled');
 });
 
 it('records petty cash for a person in a project or for the whole project, in the landscape cash book', function () {

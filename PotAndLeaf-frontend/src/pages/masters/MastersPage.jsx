@@ -115,26 +115,6 @@ function MasterModal({ open, onClose, tab, editing, filterCompanyId, companyPara
       </>}
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {isSuperAdmin && isCreate && (
-          <div className="sm:col-span-2 rounded-xl bg-leaf-soft/50 p-3">
-            <Field label="Company" required error={err('company_id')}>
-              <Select value={formCompanyId} onChange={(e) => setFormCompanyId(e.target.value)} className={selectCls}>
-                <option value="">Select company first…</option>
-                {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </Select>
-            </Field>
-            <p className="mt-1.5 text-xs text-muted">Choose which company this {tab.singular} belongs to.</p>
-          </div>
-        )}
-        {isSuperAdmin && editing?.id && (
-          <div className="sm:col-span-2 rounded-xl bg-leaf-soft/50 p-3">
-            <Field label="Company" required>
-              <Select value={formCompanyId} onChange={(e) => setFormCompanyId(e.target.value)} className={selectCls}>
-                {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </Select>
-            </Field>
-          </div>
-        )}
         {(editing?.id || !isSuperAdmin || companyReady) && (
           <>
             {editing?.code && (
@@ -211,7 +191,7 @@ export default function MastersPage() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Master data</h1>
           <p className="text-sm text-muted">Lists used when adding products: categories, sub-categories and units (kg, nos, …){companyHint}.</p>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MagnifyingGlassIcon, BanknotesIcon, ChartBarIcon, CheckCircleIcon, CurrencyRupeeIcon, FolderOpenIcon, PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { CheckBadgeIcon, ClipboardDocumentListIcon, DocumentTextIcon, FlagIcon, WrenchScrewdriverIcon, MagnifyingGlassIcon, BanknotesIcon, ChartBarIcon, CheckCircleIcon, CurrencyRupeeIcon, FolderOpenIcon, PencilSquareIcon, PlusIcon, SparklesIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { Link } from 'react-router-dom';
 import api, { withCompany } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
@@ -13,23 +13,24 @@ import Pagination from '../../components/Pagination';
 import { classNames, formatCurrency, formatDate } from '../../lib/format';
 import { formatArea } from '../../lib/area';
 import { AreaField, PettyCashCard } from './LandscapeExtras';
-import { TONES, Tile } from './LandscapeUi';
+import { BarTitle, TONES, Tile } from './LandscapeUi';
 
 const STATUS_LABEL = { enquiry: 'Enquiry', quoted: 'Quoted', approved: 'Approved', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
 const STATUS_TONE = { enquiry: 'info', quoted: 'warning', approved: 'info', in_progress: 'warning', completed: 'active', cancelled: 'blocked' };
 const FLOW = [['enquiry', 'Enquiry'], ['quoted', 'Quoted'], ['approved', 'Approved'], ['in_progress', 'In progress'], ['completed', 'Completed']];
-const FLOW_TONE = { enquiry: 'blue', quoted: 'amber', approved: 'violet', in_progress: 'rose', completed: 'green' };
+const FLOW_ICON = { enquiry: ClipboardDocumentListIcon, quoted: DocumentTextIcon, approved: CheckBadgeIcon, in_progress: WrenchScrewdriverIcon, completed: FlagIcon };
+const FLOW_FILL = ['#DCE8B5', '#C3D587', '#A6BE5A', '#8EA53F', '#647A24'];
+const FLOW_TONE = { enquiry: 'blue', quoted: 'amber', approved: 'violet', in_progress: 'green', completed: 'green' };
 const blank = () => ({ title: '', location_id: '', customer_id: '', customer_name: '', customer_phone: '', service_type: 'outdoor_landscaping', site_address: '', site_area_sqft: '', visit_date: '', start_date: '', end_date: '', quoted_amount: '', advance_received: '', status: 'enquiry', notes: '', lead_source: '', plan_type: 'none', requirements: '', items_needed: '' });
 
 /** Landscaping jobs of the company's landscape division(s). */
 export default function LandscapeProjectsPage() {
   const { can, activeCompany, isSuperAdmin } = useAuth();
-  const { companyParams, Filter, setFilterCompanyId } = useCompanyFilter();
+  const { companyParams } = useCompanyFilter();
   const toast = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState('');
-  const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [form, setForm] = useState(null);
   const [editingId, setEditingId] = useState(null);
@@ -40,8 +41,8 @@ export default function LandscapeProjectsPage() {
   // HO sees the landscape branches of every company; customers come from the chosen branch's company.
   const [custCo, setCustCo] = useState('');
   const fdQ = useQuery({
-    queryKey: ['landscape-form', activeCompany?.id, isSuperAdmin, custCo],
-    queryFn: () => api.get('/landscape/form-data', { params: { ...(isSuperAdmin ? { company_id: 'all' } : {}), customer_company_id: custCo || undefined } }).then((r) => r.data.data),
+    queryKey: ['landscape-form', activeCompany?.id, companyParams, custCo],
+    queryFn: () => api.get('/landscape/form-data', { params: { ...companyParams, customer_company_id: custCo || undefined } }).then((r) => r.data.data),
     enabled: Boolean(activeCompany),
     keepPreviousData: true,
   });
@@ -54,8 +55,8 @@ export default function LandscapeProjectsPage() {
   const divLabel = (d) => (isSuperAdmin && d.company ? `${d.company} — ${d.name}` : d.name);
   const coOf = (id) => fd?.divisions?.find((d) => d.id === id)?.company_id ?? '';
   const listQ = useQuery({
-    queryKey: ['landscape', activeCompany?.id, companyParams, status, search, page],
-    queryFn: () => api.get('/landscape/projects', { params: { ...companyParams, status: status || undefined, search: search || undefined, page } }).then((r) => r.data),
+    queryKey: ['landscape', activeCompany?.id, companyParams, status, page],
+    queryFn: () => api.get('/landscape/projects', { params: { ...companyParams, status: status || undefined, page } }).then((r) => r.data),
     enabled: Boolean(activeCompany),
     placeholderData: keepPreviousData,
   });
@@ -72,10 +73,8 @@ export default function LandscapeProjectsPage() {
       };
       return editingId ? api.put(`/landscape/projects/${editingId}`, body) : api.post('/landscape/projects', body);
     },
-    onSuccess: (res, f) => {
-      // Show the saved project: clear the search / status and, for HO, switch the company filter to the project's company.
-      setSearch(''); setStatus(''); setPage(1);
-      if (isSuperAdmin) setFilterCompanyId(String(coOf(f.location_id) || 'all'));
+    onSuccess: (res) => {
+      setStatus(''); setPage(1);
       queryClient.invalidateQueries({ queryKey: ['landscape'] }); toast.success(res?.data?.message || 'Saved.'); setForm(null); setQuick(null);
     },
     onError: (e) => { setErrors(e.response?.data?.errors ?? {}); toast.error(apiMessage(e, 'Could not save.')); },
@@ -111,17 +110,18 @@ export default function LandscapeProjectsPage() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-700 via-leaf-hover to-leaf p-5 text-white shadow-md sm:p-7">
-        <div className="pointer-events-none absolute -right-10 -top-10 size-48 rounded-full bg-white/10" />
-        <div className="pointer-events-none absolute -bottom-16 right-24 size-40 rounded-full bg-white/10" />
+      <div className="relative overflow-hidden rounded-3xl green-pattern p-5 text-white shadow-md sm:p-6">
         <div className="relative flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Landscaping Projects</h1>
-            <p className="text-sm text-white/80">Plan. Design. Create beautiful spaces.</p>
+          <div className="flex items-center gap-4">
+            <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white text-[#647A24] shadow"><SparklesIcon className="size-7" /></span>
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight">Landscaping Projects</h1>
+              <p className="text-sm text-white/85">Plan. Design. Create beautiful spaces.</p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
           {!noDivision && <button type="button" onClick={() => setPettyOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl border border-white/40 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/20"><BanknotesIcon className="size-4" /> Petty cash</button>}
-          {!noDivision && can('landscape.manage') && <button type="button" onClick={openNew} className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-emerald-700 shadow hover:bg-leaf-soft"><PlusIcon className="size-4" /> New Project</button>}
+          {!noDivision && can('landscape.manage') && <button type="button" onClick={openNew} className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[#54681D] shadow hover:bg-[#F4F8E8]"><PlusIcon className="size-4" /> New Project</button>}
           </div>
         </div>
       </div>
@@ -149,78 +149,72 @@ export default function LandscapeProjectsPage() {
         {sum.profit != null && <Tile tone="amber" icon={ChartBarIcon} label="Total profit" value={formatCurrency(sum.profit)} />}
       </div>
 
-      <Card className="p-4">
-        <div className="mb-3 flex items-center justify-between"><div className="text-sm font-semibold text-leaf">Project workflow</div><div className="text-xs text-muted">Tap a stage to filter</div></div>
-        <div className="flex items-stretch gap-1 overflow-x-auto">
-          {FLOW.map(([k, l], i) => (
-            <div key={k} className="flex flex-1 items-center gap-1">
-              <button type="button" onClick={() => { setStatus(status === k ? '' : k); setPage(1); }}
-                className={classNames('flex min-w-[96px] flex-1 flex-col items-center rounded-xl px-2 py-2 text-center text-xs', status === k ? 'bg-leaf-soft ring-1 ring-leaf/40' : 'hover:bg-paper')}>
-                <span className={classNames('mb-1 flex size-9 items-center justify-center rounded-full text-sm font-semibold', (sum.by_status?.[k] ?? 0) > 0 ? TONES[FLOW_TONE[k]].solid : 'bg-paper text-faint')}>{sum.by_status?.[k] ?? 0}</span>
-                <span className="font-medium text-ink">{i + 1}. {l}</span>
-              </button>
-              {i < FLOW.length - 1 && <span className="text-faint">→</span>}
-            </div>
-          ))}
+      <Card className="p-4 sm:p-5">
+        <div className="mb-3"><BarTitle right={<span className="text-xs text-muted">Select a stage to filter the list</span>}>Project Pipeline</BarTitle></div>
+        <div className="overflow-x-auto pb-1">
+          <div className="flex min-w-[760px]">
+            {FLOW.map(([k, l], i) => {
+              const n = sum.by_status?.[k] ?? 0;
+              const Icon = FLOW_ICON[k];
+              const on = status === k;
+              const dark = i >= 2;
+              return (
+                <button key={k} type="button" onClick={() => { setStatus(on ? '' : k); setPage(1); }}
+                  style={{ clipPath: i === 0 ? 'polygon(0 0, calc(100% - 22px) 0, 100% 50%, calc(100% - 22px) 100%, 0 100%)' : 'polygon(0 0, calc(100% - 22px) 0, 100% 50%, calc(100% - 22px) 100%, 0 100%, 22px 50%)', background: FLOW_FILL[i], marginLeft: i === 0 ? 0 : -6 }}
+                  className={classNames('relative flex h-[84px] flex-1 items-center gap-3 pl-8 pr-8 text-left transition-all', i === 0 && 'pl-5', dark ? 'text-white' : 'text-[#33421a]', status && !on ? 'opacity-55 hover:opacity-90' : 'hover:brightness-105')}>
+                  <span className={classNames('flex size-10 shrink-0 items-center justify-center rounded-full', dark ? 'bg-white/20' : 'bg-white/60')}><Icon className="size-5" /></span>
+                  <span className="min-w-0"><span className="block truncate text-xs font-medium opacity-90">{l}</span><span className="tnum block text-2xl font-semibold leading-none">{n}</span></span>
+                  {on && <span className="absolute inset-x-6 bottom-1.5 h-1 rounded-full bg-white/90" />}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </Card>
 
-      <Card className="overflow-hidden">
-        <div className="space-y-3 border-b border-line bg-leaf-soft/30 px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-sm font-semibold">Projects <span className="ml-1 rounded-full bg-white px-2 py-0.5 text-xs font-medium text-muted">{listQ.data?.meta?.total ?? rows.length}</span></div>
-            {status && <button type="button" className="text-xs font-medium text-leaf hover:underline" onClick={() => setStatus('')}>Show all stages</button>}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[220px] flex-1">
-              <Input icon={MagnifyingGlassIcon} name="landscape-search" autoComplete="off" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search project no., title, customer or site" />
-            </div>
-            <div className="w-44"><Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}><option value="">All stages</option>{(fd?.statuses ?? Object.keys(STATUS_LABEL)).map((s) => <option key={s} value={s}>{STATUS_LABEL[s] ?? s}</option>)}</Select></div>
-            {isSuperAdmin && <Filter />}
-          </div>
-        </div>
+      <Card className="overflow-hidden p-4 sm:p-5">
+        <div className="mb-3"><BarTitle count={listQ.data?.meta?.total ?? rows.length} right={status ? <button type="button" className="text-xs font-medium text-[#647A24] hover:underline" onClick={() => setStatus('')}>Show all stages</button> : null}>Projects</BarTitle></div>
         {listQ.isLoading ? <div className="flex justify-center py-16"><Spinner className="size-6" /></div> : rows.length === 0 ? (
-          <div className="px-4 py-14 text-center text-sm text-muted">No projects yet.</div>
+          <Card className="px-4 py-14 text-center text-sm text-muted">No projects found. Pick another stage above, or start a new project.</Card>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b border-line bg-leaf-soft/50 text-left text-muted">
-                <th className="microlabel px-4 py-2.5 font-semibold">Project</th>
-                <th className="microlabel px-4 py-2.5 font-semibold">Customer / site</th>
-                <th className="microlabel px-4 py-2.5 font-semibold">Service</th>
-                <th className="microlabel px-4 py-2.5 font-semibold">Dates</th>
-                <th className="microlabel px-4 py-2.5 text-right font-semibold">Quoted</th>
-                <th className="microlabel px-4 py-2.5 text-right font-semibold">Balance</th>
-                <th className="microlabel px-4 py-2.5 font-semibold">Status</th>
-                <th className="px-4 py-2.5" />
-              </tr></thead>
-              <tbody>
-                {rows.map((p) => (
-                  <tr key={p.id} className="border-b border-line/60 align-top transition-colors last:border-0 hover:bg-leaf-soft/30">
-                    <td className="px-4 py-2.5"><div className="flex items-start gap-3"><Link to={`/landscape/${p.id}`} className="size-11 shrink-0 overflow-hidden rounded-lg bg-leaf-soft">{p.cover ? <img src={p.cover} alt="" className="size-full object-cover" /> : <span className="flex size-full items-center justify-center text-leaf">🌿</span>}</Link><div className="min-w-0"><Link to={`/landscape/${p.id}`} className="font-medium text-leaf hover:underline">{p.title}</Link><div className="tnum text-xs text-muted">{p.company ? `${p.company} · ` : ''}{p.project_no} · {p.location}</div></div></div></td>
-                    <td className="px-4 py-2.5"><div>{p.customer_name || '—'}</div><div className="text-xs text-muted">{p.site_address}{p.site_area_sqft ? ` · ${formatArea(p.site_area_sqft)}` : ''}</div></td>
-                    <td className="px-4 py-2.5 text-muted">{p.service}</td>
-                    <td className="px-4 py-2.5 text-xs text-muted">{p.start_date ? `${formatDate(p.start_date)}${p.end_date ? ` – ${formatDate(p.end_date)}` : ''}` : (p.visit_date ? `Visit ${formatDate(p.visit_date)}` : '—')}</td>
-                    <td className="tnum px-4 py-2.5 text-right">{formatCurrency(p.quoted_amount)}</td>
-                    <td className="tnum px-4 py-2.5 text-right text-muted">{formatCurrency(p.balance)}</td>
-                    <td className="px-4 py-2.5"><Badge tone={STATUS_TONE[p.status] ?? 'default'}>{STATUS_LABEL[p.status] ?? p.status}</Badge></td>
-                    <td className="px-4 py-2.5">
-                      {can('landscape.manage') && (
-                        <div className="flex items-center justify-end gap-1">
-                          <Link to={`/landscape/${p.id}`} className="rounded-lg bg-leaf-soft px-3 py-1.5 text-xs font-semibold text-leaf hover:bg-leaf hover:text-white">Open</Link>
-                          <button type="button" onClick={() => openEdit(p)} className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-ink" aria-label="Edit"><PencilSquareIcon className="size-4" /></button>
-                          <button type="button" aria-label="Delete" className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-danger"
-                            onClick={async () => { if (await confirm({ title: 'Delete this project?', message: `${p.project_no} — ${p.title}`, confirmLabel: 'Delete' })) delM.mutate(p.id); }}><TrashIcon className="size-4" /></button>
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="border-b border-line text-left text-muted">
+                  <th className="microlabel px-4 py-3 font-semibold">Project</th>
+                  <th className="microlabel px-4 py-3 font-semibold">Customer</th>
+                  <th className="microlabel px-4 py-3 text-right font-semibold">Quoted</th>
+                  <th className="microlabel px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3" />
+                </tr></thead>
+                <tbody>
+                  {rows.map((p) => (
+                    <tr key={p.id} className="border-b border-line/60 transition-colors last:border-0 hover:bg-[#F4F8E8]">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <Link to={`/landscape/${p.id}`} className="size-12 shrink-0 overflow-hidden rounded-full bg-[#EAF2D3] ring-2 ring-white">{p.cover ? <img src={p.cover} alt="" className="size-full object-cover" /> : <span className="flex size-full items-center justify-center text-lg">🌿</span>}</Link>
+                          <div className="min-w-0"><Link to={`/landscape/${p.id}`} className="block truncate font-semibold text-ink hover:text-[#647A24]">{p.title}</Link><div className="truncate text-xs text-muted">{p.project_no} · {p.location}</div></div>
                         </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      </td>
+                      <td className="px-4 py-3"><div className="font-medium">{p.customer_name || '—'}</div><div className="text-xs text-muted">{p.customer_phone || ''}</div></td>
+                      <td className="tnum px-4 py-3 text-right font-semibold">{formatCurrency(p.quoted_amount)}</td>
+                      <td className="px-4 py-3"><Badge tone={STATUS_TONE[p.status] ?? 'default'}>{STATUS_LABEL[p.status] ?? p.status}</Badge></td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          {can('landscape.manage') && <button type="button" onClick={() => openEdit(p)} className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-ink" aria-label="Edit"><PencilSquareIcon className="size-4" /></button>}
+                          {can('landscape.manage') && <button type="button" aria-label="Delete" className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-danger"
+                            onClick={async () => { if (await confirm({ title: 'Delete this project?', message: `${p.project_no} — ${p.title}`, confirmLabel: 'Delete' })) delM.mutate(p.id); }}><TrashIcon className="size-4" /></button>}
+                          <Link to={`/landscape/${p.id}`} className="ml-1 rounded-lg bg-[#647A24] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#54681D]">Open</Link>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
-        <div className="border-t border-line px-3"><Pagination meta={listQ.data?.meta} onPage={setPage} /></div>
+        <div className="mt-2"><Pagination meta={listQ.data?.meta} onPage={setPage} /></div>
       </Card>
 
       <Modal open={pettyOpen} onClose={() => setPettyOpen(false)} title="Petty cash for projects" size="xl">

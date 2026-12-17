@@ -207,7 +207,7 @@ export default function PurchaseOrderReorderPage() {
   if (isSuperAdmin && !companyReady) {
     return (
       <div className="space-y-5 p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="page-hero flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="page-title">Reorder report</h1>
             <p className="text-sm text-muted">Choose which company to load low-stock products for.</p>
@@ -216,14 +216,6 @@ export default function PurchaseOrderReorderPage() {
             <ArrowLeftIcon className="size-4" /> PO list
           </Button>
         </div>
-        <Card className="p-5">
-          <Field label="Company" required error={errors.company_id?.[0]}>
-            <Select value={formCompanyId} onChange={(e) => setFormCompanyId(e.target.value)} className={selectCls}>
-              <option value="">Select company first…</option>
-              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-          </Field>
-        </Card>
       </div>
     );
   }
@@ -234,7 +226,7 @@ export default function PurchaseOrderReorderPage() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Reorder report</h1>
           <p className="text-sm text-muted">Products at or below reorder level, grouped supplier-wise. One draft PO is created per supplier.</p>

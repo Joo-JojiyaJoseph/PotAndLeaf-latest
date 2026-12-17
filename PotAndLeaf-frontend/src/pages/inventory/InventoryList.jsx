@@ -264,7 +264,7 @@ export default function InventoryList() {
 
   return (
     <div className="space-y-4 p-3 sm:p-4 lg:p-6">
-      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <div className="page-hero flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h1 className="page-title">Inventory</h1>
           <p className="text-sm text-muted break-words">

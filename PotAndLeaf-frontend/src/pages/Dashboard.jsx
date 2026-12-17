@@ -28,7 +28,7 @@ const QUICK = [
 
 export default function Dashboard() {
   const { activeCompany, isSuperAdmin, can, user } = useAuth();
-  const { filterCompanyId, companyParams, companyHint, Filter } = useCompanyFilter();
+  const { filterCompanyId, companyParams, companyHint, Filter } = useCompanyFilter({ showFilter: true });
   const range = { from: daysAgo(29), to: todayISO() };
   const canReports = isSuperAdmin || can('reports.view') || can('*');
   const canSales = isSuperAdmin || can('sales.view') || can('*');

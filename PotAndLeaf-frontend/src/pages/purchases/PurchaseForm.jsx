@@ -264,7 +264,7 @@ export default function PurchaseForm() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">{isEdit ? 'Edit purchase' : 'New purchase'}</h1>
           <p className="text-sm text-muted">Enter lines with GST; confirm later to post stock.</p>
@@ -282,22 +282,6 @@ export default function PurchaseForm() {
 
       {/* Header */}
       <Card className="p-5">
-        {isSuperAdmin && isEdit && (
-          <div className="mb-4 rounded-xl bg-leaf-soft/50 p-3">
-            <Field label="Company" required error={fieldErrors.company_id}>
-              <Select
-                value={formCompanyId}
-                onChange={(e) => setFormCompanyId(e.target.value)}
-                className={selectCls}
-              >
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </Select>
-            </Field>
-            <p className="mt-1.5 text-xs text-muted">Draft only — supplier and products must belong to the selected company.</p>
-          </div>
-        )}
         {isSuperAdmin && !isEdit && (
           <div className="mb-4 rounded-xl bg-leaf-soft/50 p-3">
             <Field label="Purchasing for company" required error={fieldErrors.company_id}>

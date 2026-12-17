@@ -48,11 +48,11 @@ export function Card({ className, children }) {
 
 export function PageHeader({ icon: Icon, title, subtitle, actions, className }) {
   return (
-    <div className={classNames('flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between', className)}>
-      <div className="flex min-w-0 items-start gap-3">
+    <div className={classNames('page-hero flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between', className)}>
+      <div className="flex min-w-0 items-center gap-3">
         {Icon ? (
-          <span className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-2xl bg-white/90 text-leaf shadow-soft ring-1 ring-line">
-            <Icon className="size-5" strokeWidth={1.6} />
+          <span className="hero-chip flex size-11 shrink-0 items-center justify-center rounded-2xl">
+            <Icon className="size-5" strokeWidth={1.8} />
           </span>
         ) : null}
         <div className="min-w-0">
@@ -77,7 +77,7 @@ export function TableWrap({ className, children }) {
 /** Optional titled card header, matching the theme's tinted header bar. */
 export function CardHeader({ title, actions }) {
   return (
-    <div className="flex items-center justify-between gap-2 border-b border-line/70 bg-white/30 px-4 py-3">
+    <div className="card-head flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
       <span className="microlabel font-semibold text-ink">{title}</span>
       {actions}
     </div>
@@ -114,29 +114,23 @@ export function Badge({ tone = 'default', children, className }) {
   );
 }
 
-const statAccent = {
-  default: 'bg-line-strong',
-  warn: 'bg-amber',
-  good: 'bg-leaf',
-  info: 'bg-info',
-};
+const statTone = { default: 'default', good: 'good', active: 'good', info: 'info', warn: 'warn', warning: 'warn', danger: 'danger', blocked: 'danger', violet: 'violet' };
 
 /** Dashboard-style metric card with a colored top accent bar. */
 export function StatCard({ label, value, sub, tone = 'default', icon: Icon }) {
   return (
     <div data-stat={typeof label === 'string' ? label : undefined} data-value={typeof value === 'string' || typeof value === 'number' ? String(value) : undefined}
-      className="glass-card relative min-w-0 overflow-hidden p-3 transition-transform duration-150 sm:p-5 sm:hover:-translate-y-0.5">
-      <span className={classNames('absolute inset-y-3 left-0 w-[3px] rounded-full sm:inset-y-4', statAccent[tone] ?? statAccent.default)} />
-      <div className="flex items-start justify-between gap-2 pl-2">
-        <div className="microlabel min-w-0 leading-snug text-muted">{label}</div>
-        {Icon ? <Icon className="size-4 shrink-0 text-leaf/80 sm:size-5" strokeWidth={1.6} /> : null}
+      className={classNames('stat-tile stat-tone-' + (statTone[tone] ?? 'default'), 'relative min-w-0 overflow-hidden rounded-[22px] p-3 shadow-soft transition-transform duration-150 sm:p-5 sm:hover:-translate-y-0.5')}>
+      <div className="flex items-start justify-between gap-2 pl-1">
+        <div className="microlabel min-w-0 font-semibold leading-snug text-muted">{label}</div>
+        {Icon ? <span className="stat-chip flex size-8 shrink-0 items-center justify-center rounded-xl"><Icon className="size-4 sm:size-5" strokeWidth={1.7} /></span> : null}
       </div>
       {/* Never break a figure in the middle ("₹2,832." / "00"): keep it on one
           line and let very long values scroll inside the card instead. */}
-      <div title={typeof value === 'string' ? value : undefined} className={classNames('tnum mt-1.5 overflow-x-auto whitespace-nowrap pl-2 font-semibold leading-tight text-ink sm:mt-2 xl:leading-none',
+      <div title={typeof value === 'string' ? value : undefined} className={classNames('tnum mt-1.5 overflow-x-auto whitespace-nowrap pl-1 font-semibold leading-tight text-ink sm:mt-2 xl:leading-none',
         // Long figures (₹12,34,567.00) get a smaller size so they fit instead of being cut off.
         String(value ?? '').length > 12 ? 'text-base sm:text-lg xl:text-[20px]' : 'text-lg sm:text-xl xl:text-[24px]')}>{value}</div>
-      {sub && <div className="mt-1 pl-2 text-[11px] leading-snug text-muted sm:mt-1.5">{sub}</div>}
+      {sub && <div className="mt-1 pl-1 text-[11px] leading-snug text-muted sm:mt-1.5">{sub}</div>}
     </div>
   );
 }

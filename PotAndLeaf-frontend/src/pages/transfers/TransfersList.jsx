@@ -41,7 +41,7 @@ export default function TransfersList() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Stock transfers</h1>
           <p className="text-sm text-muted">Move stock between the branches and godowns of the company. Request → approved → the sending location dispatches → the receiving location receives{companyHint}.</p>

@@ -184,12 +184,20 @@ class LandscapeWorkController extends Controller
         $this->own($request, $landscapeProject);
         $request->validate(['file' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240']]);
         $file = $request->file('file');
-        $path = $file->store('uploads/landscape/'.$landscapeProject->id, 'public');
         $files = $landscapeProject->plan_files ?? [];
         if (count($files) >= 20) {
             throw ValidationException::withMessages(['file' => 'Up to 20 plan files per project.']);
         }
-        $files[] = ['path' => $path, 'url' => \Illuminate\Support\Facades\Storage::disk('public')->url($path), 'name' => $file->getClientOriginalName()];
+        try {
+            $path = $file->store('uploads/landscape/'.$landscapeProject->id, 'public');
+        } catch (\Throwable $e) {
+            report($e);
+            throw ValidationException::withMessages(['file' => 'The server could not save the file ('.\Illuminate\Support\Str::limit($e->getMessage(), 120).'). Check that the storage folder is writable.']);
+        }
+        if (! $path) {
+            throw ValidationException::withMessages(['file' => 'The server could not save the file. Check that the storage folder is writable.']);
+        }
+        $files[] = ['path' => $path, 'url' => \App\Support\Media\MediaUrl::resolve($path), 'name' => $file->getClientOriginalName()];
         $landscapeProject->update(['plan_files' => $files]);
 
         return $this->created($this->payload($request, $landscapeProject->fresh()), 'Plan file added.');
@@ -867,6 +875,7 @@ class LandscapeWorkController extends Controller
 
         return [
             'id' => $c->id, 'kind' => $c->kind, 'item_name' => $c->item_name, 'old_value' => $c->old_value, 'new_value' => $c->new_value,
+            'old_number' => $c->old_number !== null ? (float) $c->old_number : null, 'new_number' => $c->new_number !== null ? (float) $c->new_number : null,
             'price_before' => (float) $c->price_before, 'price_effect' => (float) $c->price_effect, 'price_after' => (float) $c->price_after,
             'reason' => $c->reason, 'changed_by' => $who, 'at' => optional($c->created_at)->toDateTimeString(), 'on' => ($c->changed_on ?? $c->created_at)?->toDateString(), 'extra' => $c->extra ?? [],
         ];

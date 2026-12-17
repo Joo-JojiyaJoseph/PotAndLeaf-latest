@@ -4,11 +4,17 @@ import { Field, Select } from './ui';
 import { defaultCreateCompanyId } from '../lib/recordCompany';
 import { withCompany } from '../lib/api';
 
+/** The company picked on the Dashboard (super-admin), or empty when the Dashboard shows all companies. */
+export function dashboardCompany(isSuperAdmin) {
+  if (!isSuperAdmin) return '';
+  try { const v = sessionStorage.getItem('erp.superAdminCompanyFilter'); return v && v !== 'all' ? v : ''; } catch { return ''; }
+}
+
 const selectCls = 'h-10 w-full rounded-[12px] text-sm';
 
 /**
- * Super-admin only company picker for create/edit forms.
- * Company users never see this — their company comes from login.
+ * Company picker for create/edit forms. Hidden by default: a super-admin picks the company on the Dashboard
+ * and forms follow it. Pass `show` only where a record really has to be moved to another company.
  */
 export function FormCompanyField({
   value,
@@ -17,9 +23,11 @@ export function FormCompanyField({
   required = true,
   className = '',
   hint = 'Records are saved under this company.',
+  show = false,
 }) {
   const { isSuperAdmin, companies } = useAuth();
-  if (!isSuperAdmin) return null;
+  // The company is chosen once, on the Dashboard. Forms save under that company and do not ask again.
+  if (!isSuperAdmin || !show) return null;
 
   return (
     <Field label="Company" required={required} error={error} className={className}>
@@ -38,7 +46,7 @@ export function FormCompanyField({
 export function useFormCompany(presetCompanyId) {
   const { isSuperAdmin, companyId } = useAuth();
   const [formCompanyId, setFormCompanyId] = useState(() =>
-    defaultCreateCompanyId({ filterCompanyId: presetCompanyId, companyId: isSuperAdmin ? companyId : companyId })
+    defaultCreateCompanyId({ filterCompanyId: presetCompanyId ?? dashboardCompany(isSuperAdmin), companyId })
   );
 
   const targetCompanyId = isSuperAdmin ? formCompanyId : companyId;

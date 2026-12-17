@@ -143,7 +143,7 @@ export default function LoyaltyPage() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Loyalty points</h1>
           <p className="text-sm text-muted">Points customers earn on bills and use as a discount later{companyHint}.</p>

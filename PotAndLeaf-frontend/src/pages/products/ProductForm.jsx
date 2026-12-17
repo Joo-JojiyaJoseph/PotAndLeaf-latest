@@ -198,7 +198,7 @@ export default function ProductForm() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">{isEdit ? 'Edit product' : 'New product'}</h1>
           <p className="text-sm text-muted">Product master with pricing, tax, reorder level and barcode.</p>
@@ -212,30 +212,6 @@ export default function ProductForm() {
         <div className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">{fieldError(errors, '_')}</div>
       )}
 
-      {isSuperAdmin && (
-        <Card className="p-4">
-          <Field label="Company" required={!isEdit}>
-            <Select
-              value={formCompanyId}
-              onChange={(e) => {
-                setFormCompanyId(e.target.value);
-                if (isEdit) {
-                  setForm((f) => ({ ...f, category_id: '', subcategory_id: '', unit_id: '' }));
-                }
-              }}
-              className={selectCls}
-            >
-              {!isEdit && <option value="">Select company first…</option>}
-              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-          </Field>
-          <p className="mt-1.5 text-xs text-muted">
-            {isEdit
-              ? 'Change company only when moving this product to another branch — re-select category and unit for the new company.'
-              : 'Choose which company this product belongs to. Your workspace company stays unchanged.'}
-          </p>
-        </Card>
-      )}
 
       {companyReady && (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

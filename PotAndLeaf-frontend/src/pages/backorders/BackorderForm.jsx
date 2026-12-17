@@ -120,18 +120,10 @@ export default function BackorderForm() {
   if (isSuperAdmin && !companyReady) {
     return (
       <div className="space-y-5 p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="page-hero flex flex-wrap items-center justify-between gap-3">
           <div><h1 className="page-title">New backorder</h1><p className="text-sm text-muted">Choose which company this backorder belongs to.</p></div>
           <Button variant="outline" size="sm" onClick={() => navigate('/backorders')}><ArrowLeftIcon className="size-4" /> Back</Button>
         </div>
-        <Card className="p-5">
-          <Field label="Company" required error={err('company_id')}>
-            <Select value={formCompanyId} onChange={(e) => onCompanyChange(e.target.value)} className={selectCls}>
-              <option value="">Select company first…</option>
-              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-          </Field>
-        </Card>
       </div>
     );
   }
@@ -140,24 +132,13 @@ export default function BackorderForm() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="page-title">New backorder</h1><p className="text-sm text-muted">Request qty that is not in this company. If another branch has stock, a transfer request is created instead.</p></div>
         <Button variant="outline" size="sm" onClick={() => navigate('/backorders')}><ArrowLeftIcon className="size-4" /> Back</Button>
       </div>
 
       {errors._ && <div className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">{errors._[0]}</div>}
 
-      {isSuperAdmin && (
-        <Card className="p-5">
-          <Field label="Company" required error={err('company_id')}>
-            <Select value={formCompanyId} onChange={(e) => onCompanyChange(e.target.value)} className={selectCls}>
-              <option value="">Select company first…</option>
-              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-          </Field>
-          <p className="mt-1.5 text-xs text-muted">Customers and products load for the selected company.</p>
-        </Card>
-      )}
 
       <Card className="p-5">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

@@ -134,7 +134,7 @@ export default function TransferForm() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex items-center justify-between">
+      <div className="page-hero flex items-center justify-between">
         <div>
           <h1 className="page-title">New transfer</h1>
           <p className="text-sm text-muted">Move stock between the branches and godowns of {activeCompany?.name ?? 'your company'}. Godown to branch, branch to godown, or branch to branch.</p>

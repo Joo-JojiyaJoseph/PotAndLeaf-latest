@@ -36,7 +36,7 @@ export default function ActivityMonitoringPage() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Activity Monitoring</h1>
           <p className="text-sm text-muted">Company activity for {data?.company?.name ?? activeCompany?.name}.</p>

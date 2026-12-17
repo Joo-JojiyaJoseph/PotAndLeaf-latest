@@ -160,7 +160,7 @@ class LandscapeStatementController extends Controller
     public function projectDay(Request $request, LandscapeProject $landscapeProject): JsonResponse
     {
         $this->allow($request, 'landscape.view');
-        abort_unless((string) $landscapeProject->company_id === (string) $this->companyId($request), 404);
+        abort_unless($request->user()->is_super_admin || (string) $landscapeProject->company_id === (string) $this->companyId($request), 404);
         $date = $request->validate(['date' => ['required', 'date']])['date'];
         $st = $landscapeProject->location_id
             ? LandscapeDailyStatement::query()->where('company_id', $landscapeProject->company_id)->where('location_id', $landscapeProject->location_id)->whereDate('statement_date', $date)->first()
@@ -196,7 +196,8 @@ class LandscapeStatementController extends Controller
     public function saveProjectDay(Request $request, LandscapeProject $landscapeProject): JsonResponse
     {
         $this->allow($request, 'landscape.manage');
-        $companyId = $this->companyId($request);
+        // HO may work on any company's project: the sheet belongs to the project's own company.
+        $companyId = $request->user()->is_super_admin ? $landscapeProject->company_id : $this->companyId($request);
         abort_unless((string) $landscapeProject->company_id === (string) $companyId, 404);
         if (! in_array($landscapeProject->status, ['approved', 'in_progress'], true) || ! $landscapeProject->location_id) {
             throw \Illuminate\Validation\ValidationException::withMessages(['date' => 'Work can be entered only for an approved or running project.']);

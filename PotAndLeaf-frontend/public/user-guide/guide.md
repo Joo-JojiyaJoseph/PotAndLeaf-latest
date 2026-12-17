@@ -1736,3 +1736,69 @@ Every list (Sales, Purchases, Returns, Orders, Rentals, Receipts, Payments, Prod
 
 
 > **Landscape — tidier project list.** On the Landscaping Projects page the **Petty cash** button is now in the green banner next to **New Project** and opens petty cash in a pop-up, instead of a large block in the middle of the page. Search, stage and (for HO) company are on one toolbar above the project list, with a count of projects. Tap a stage in the workflow strip to filter.
+
+
+> **Every screen — more colour, same structure.** All page headings now sit in a soft green banner with a coloured icon. Figure cards (totals at the top of lists) are colour-coded: green for good, blue for information, amber for warnings, red for problems. Card headings have a green edge, table headings are tinted green, and rows alternate lightly and highlight when you point at them. Nothing about how the screens work has changed.
+
+
+> **Landscape — calmer colours, simpler list, new pipeline.** The colours across the app are now a calm forest-green and slate palette (white figure cards with a coloured edge, light table headings). The Landscaping Projects list shows only the **project, customer, quoted value and status**; everything else (service, dates, site, balance, work order, lead source) is on the project's **Overview** tab. The old stage circles are replaced by a **Project pipeline**: five columns (Enquiry, Quoted, Approved, In progress, Completed), each with its count and a bar showing its share; select a column to filter the list. Project tabs now use an underline style.
+
+
+> **Brand green with a leaf pattern.** The dark banner is replaced by the same olive green as the active menu item, with a soft leaf pattern. The Landscaping Projects banner and the top strip of a project page use it, other page headings carry a pale version of the pattern, and buttons, tabs, table headings and card headings use the same green.
+
+
+> **One banner style on every page.** All page headings now use the same olive-green banner with white text and soft flowing contour lines (a calmer, more natural pattern than the leaf shapes). The main button on the banner is white; other controls keep their own look.
+
+
+> **Landscaping Projects — redesigned page.** The **search, stage filter and company filter now sit right under the banner**. Below them are the figure tiles, the Project pipeline, and the projects as **cards**: each shows the plan photo (or a green pattern), the status, project number, service and branch, the customer with phone, a five-step progress bar, the quoted value, and **Edit / Delete / Open**. Use **Clear** to reset the search and stage.
+
+
+> **Landscaping Projects — table and arrow pipeline.** The projects are shown as a table again (photo, title and number, customer, quoted value, status, Edit / Delete / Open). The **Project pipeline** is now a row of arrow-shaped stages, Enquiry to Completed, each with an icon, its count, and a deeper green as the job moves forward. Select a stage to filter the table; select it again to clear.
+
+
+> **Landscaping — the whole job in six simple steps.** The project **Overview** now opens with a **Project journey**: (1) Enquiry received, (2) Prepare and send the quotation, (3) Customer decision, (4) Work order and signature, (5) Do the work, (6) Final bill and profit. Finished steps show a tick and their date, with a **View** link. The next step is highlighted as **Do this now**, with a one-line explanation and its buttons (for example Make quotation, Send on WhatsApp, Customer approved, Open work order, Add today's work, Work finished, Print final bill). Later steps are greyed until their turn.
+
+
+> **Landscape list page restyled.** Banner with a round leaf badge, figure tiles with round icons and a soft wave, a green-bar **Project Pipeline** of five arrow stages (click one to filter), and a single **Projects** card with the table and page numbers inside it.
+
+
+> **All project tabs share one look.** Quotations, Documents, Payments, Work and Profit & commission now use the same tinted title strips with a round icon, clear sum tables (sub-totals tinted, the final total or profit in green), coloured figure tiles, friendly empty-state pictures, and dated day headers. Print documents are three cards (Quotation, Work order, Final bill). The "Customer signed" box is green once signed and amber while waiting.
+
+
+> **Project tabs arranged in columns (wide screens).** Profit & commission: Estimate vs actual on the left; Day-wise cost and Staff commission on the right. Documents: the work order on the left; the signed box and advance/dates/terms on the right. Payments: the payment list on the left and a Payment summary (job value, received, balance, progress bar) on the right. Work: the day cards sit two across. On small screens everything stacks.
+
+
+> **Quotation looks like a proper quote.** The sums are always shown (no "Show the sums" toggle): an item table (Item, Qty, Rate, Amount, with a small tag for per sq ft / plant / material) beside a Summary box with Subtotal, GST, Discount and a green Total. Terms & conditions sit in their own box underneath. The same layout is used on the work order.
+
+
+> **Landscaping updates.** (1) When work is finished, a **Final bill** card shows on the project Overview and Work tab: quotation total, changes, extra amount, discount, received and balance, with Print. (2) **Add picture or PDF** now shrinks big photos before sending and shows a clear reason if it still fails. (3) The quotation form has no Type dropdown; use the **+ Plant** and **+ Material** buttons. (4) Opening the Quotations tab no longer pops up the edit form. (5) **Customer signed** is now at the top of the **Work** tab. (6) **Record a change** is now the quotation fields with the **Old value** beside a **New value** box (area, rate, each plant quantity and rate, planting, service and other charges); type only what changed. **Add another field** adds anything else with an amount (+ or −) that moves the final bill. (7) **Petty cash** is always given to the whole project; there is no per-person choice. (8) For demo data run `php artisan db:seed --class=LandscapeDemoSeeder` (see below).
+
+
+> **Super-admin: the company is chosen on the Dashboard only.** The company picker (the "Company" box) now appears only on the **Dashboard**. Every other page and every form follows that choice, so you no longer pick a company on each list or inside each form. If the Dashboard shows **All Companies**, lists show every company and new records are saved under your workspace company; choose one company on the Dashboard to work inside it. The Landscape list page has no search box or side filters any more: click a stage in the pipeline to filter.
+
+
+> **Record a change — add new things.** Below the quotation fields, **Add to the work** has three buttons: **New plant** and **New material** (type a name or pick from stock; quantity × rate gives the amount, shown live) and **Another field** (a name, optional details and an optional ± amount; no old or new value needed). A plant added this way appears in the table next time, so its quantity and rate can be changed later.
+
+
+> **Project pages: clearer tabs.** The six tabs are now a rounded bar with an icon each and a small count (quotations, days of work, payments); the open tab is solid green. Each tab opens with its own title and one line saying what it is for. Also fixed: the company drop-down text on the Dashboard banner was white on white; and **Record a change** no longer has a "New material" button (use **New plant** or **Another field**).
+
+
+> **Project page is tighter.** The five figures (Job value, Received, To collect, Cost so far, Profit so far) now sit in one strip inside the project header instead of a separate row of boxes, and the Back button is a small round arrow. The tab bar carries a one-line hint on wide screens, and the extra title row under it is gone. The Profit & commission tab no longer repeats the figures already shown in the strip.
+
+
+> **Work tab, tidier.** "Add today's work" is one card with the day picker on its right and the five section cards inside (each with a round icon and an Open button). In "What was done, day by day", each day header shows its total plus small tags for plants sent and changes, and every entry is tagged Labour or Expense.
+
+
+> **Payments only after approval.** Until the customer approves the quotation there is no **Payments** tab, no payment shortcut, and the header shows only the **Quoted amount**. Once approved, the **Payments** tab opens with **Add advance** (the first one is marked "Advance"; later ones are **Add payment**). **Add advance** is also in the Work order step of the Project journey and in Quick actions. The server refuses money on a project that is not approved.
+
+
+> **Work tab: the whole job day by day.** "What was done, day by day" now lists every day in date order, oldest first (Day 1, Day 2 …), full width. Each day shows its work and expenses, plants sent or returned, customer payments received, petty cash given / spent / handed back, and changes recorded. The Projects list shows the most recently added project first.
+> **Daily work:** if a day cannot be loaded, the box now shows the reason and a "Try again" button instead of spinning forever; the day sheet also rebuilds itself if it was cleared.
+> **Customer payments:** cash is credited to the landscaping account (its cash book); bank, UPI, card and cheque are credited to the main bank account. Each payment shows which account it went to.
+> **Work tab:** the five day cards (Daily work, Plants sent, Changes, Customer payments, Petty cash) now show a colour bar, a big figure and an arrow button.
+> **Work tab:** the day sections are now one tidy green list (Daily work, Plants sent, Changes, Customer payments, Petty cash), each row with its figure and an arrow to open it.
+> **Work tab:** the day sections are rounded green blocks that darken from light to deep green (Daily work to Petty cash), each with its figure and an arrow.
+> **Work tab:** the day blocks are smaller. Every day now ends with its own total (spent and received), and an overall total (spent, received, and received minus spent) sits at the bottom. Spent = daily work and expenses plus petty cash spent; received = customer payments.
+> **Payments:** there are now two buttons, **Add advance** and **Add payment**, and the form has an Advance / Payment switch. Advances carry an "Advance" tag in the list. The day-by-day list has more breathing space.
+> **Day by day:** each day now starts with a solid green header bar, so the days stand apart.
+> **Work tab:** the five day blocks are simpler and roomier (icon, title and figure only), with more space between the sections.

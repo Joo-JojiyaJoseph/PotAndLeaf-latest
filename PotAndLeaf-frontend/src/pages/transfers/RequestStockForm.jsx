@@ -112,7 +112,7 @@ export default function RequestStockForm() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Request stock</h1>
           <p className="max-w-2xl text-sm text-muted">

@@ -201,7 +201,7 @@ export default function SuppliersList() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Suppliers</h1>
           <p className="text-sm text-muted">Everyone you buy from — GST number and what you owe them{companyHint}.</p>
@@ -308,35 +308,7 @@ export default function SuppliersList() {
         }
       >
         <form onSubmit={onSubmit} className="space-y-4">
-          {isSuperAdmin && !editing && (
-            <div className="rounded-xl bg-leaf-soft/50 p-3">
-              <Field label="Company" required>
-                <Select
-                  value={formCompanyId}
-                  onChange={(e) => { setFormCompanyId(e.target.value); setPickedCompany(Boolean(e.target.value)); }}
-                  className={selectClass}
-                >
-                  <option value="">Select company first…</option>
-                  {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </Select>
-              </Field>
-              <p className="mt-1.5 text-xs text-muted">Choose which company this supplier belongs to. Your workspace company stays unchanged.</p>
-            </div>
-          )}
 
-          {isSuperAdmin && editing && (
-            <div className="rounded-xl bg-leaf-soft/50 p-3">
-              <Field label="Company" required>
-                <Select
-                  value={formCompanyId}
-                  onChange={(e) => setFormCompanyId(e.target.value)}
-                  className={selectClass}
-                >
-                  {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </Select>
-              </Field>
-            </div>
-          )}
 
           {(editing || !isSuperAdmin || companyReady) && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

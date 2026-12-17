@@ -98,7 +98,7 @@ export default function BackupDashboardPage() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Backup Monitoring</h1>
           <p className="text-sm text-muted">Copies of your data, made every night and whenever you click Back up. Restoring first saves a safety copy.</p>

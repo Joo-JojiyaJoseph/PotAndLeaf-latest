@@ -85,7 +85,7 @@ export default function ProductionList() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Production</h1>
           <p className="text-sm text-muted">Create production, check material stock, and complete it in one place{companyHint}.</p>

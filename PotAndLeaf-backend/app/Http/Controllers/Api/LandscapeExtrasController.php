@@ -101,6 +101,8 @@ class LandscapeExtrasController extends Controller
             'new_qty'      => ['nullable', 'numeric', 'min:0'],
             'rate'         => ['nullable', 'numeric', 'min:0'],
             'new_area'     => ['nullable', 'numeric', 'min:0'],
+            'old_number'   => ['nullable', 'numeric', 'min:0'],
+            'new_number'   => ['nullable', 'numeric', 'min:0'],
             'area_unit'    => ['nullable', Rule::in(['sqft', 'sqm'])],
             'price_effect' => ['nullable', 'numeric', 'min:-99999999', 'max:99999999'],
             'reason'       => ['nullable', 'string', 'max:500'],
@@ -150,6 +152,12 @@ class LandscapeExtrasController extends Controller
             }
             $row += ['old_value' => $d['old_value'] ?? null, 'new_value' => $d['new_value'] ?? null];
         }
+        // Numbers of the old and new value, so the next change can start from them.
+        foreach (['old_number', 'new_number'] as $nk) {
+            if (! array_key_exists($nk, $row) && isset($d[$nk])) {
+                $row[$nk] = (float) $d[$nk];
+            }
+        }
         $effect = round((float) ($effect ?? 0), 2);
 
         DB::transaction(function () use ($request, $landscapeProject, $row, $effect) {
@@ -175,6 +183,9 @@ class LandscapeExtrasController extends Controller
         $this->allow($request, 'landscape.manage');
         $this->own($request, $landscapeProject);
         $this->assertOpen($landscapeProject);
+        if (! $landscapeProject->approved_estimate_id) {
+            throw ValidationException::withMessages(['amount' => 'Money can be added (as an advance or payment) after the customer approves the quotation.']);
+        }
         $d = $request->validate([
             'amount'  => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'mode'    => ['required', Rule::in(['cash', 'upi', 'card', 'bank', 'cheque'])],
@@ -188,22 +199,24 @@ class LandscapeExtrasController extends Controller
             $isCash = $d['mode'] === 'cash';
             $main = app(LocationStockService::class)->defaultLocation($landscapeProject->company_id);
             $v = $books->post($landscapeProject->company_id, [
-                'voucher_type' => 'bank_receipt', 'voucher_date' => $paidOn, 'amount' => (float) $d['amount'],
+                'voucher_type' => $isCash ? 'cash_receipt' : 'bank_receipt', 'voucher_date' => $paidOn, 'amount' => (float) $d['amount'],
                 'counterpart_account_id' => app(ChartOfAccountsService::class)->systemAccount($landscapeProject->company_id, 'customer_advance')->id,
-                'narration' => 'Landscape project '.$label.' — received directly from the customer ('.$d['mode'].')'.($isCash ? '; cash credited straight to the main bank account' : '').(filled($d['note'] ?? null) ? ' · '.$d['note'] : ''),
+                'narration' => 'Landscape project '.$label.' — received directly from the customer ('.$d['mode'].')'.($isCash ? '; cash goes to the landscaping cash book' : '; credited to the main bank account').(filled($d['note'] ?? null) ? ' · '.$d['note'] : ''),
                 'source_type' => 'landscape_payment', 'source_id' => $group,
             ], $request->user()->id);
-            if ($main) {
-                $v->forceFill(['location_id' => $main->id])->save();
+            // Cash stays with the landscaping branch; bank / UPI / card / cheque go to the main account.
+            $where = $isCash && $landscapeProject->location_id ? $landscapeProject->location_id : $main?->id;
+            if ($where) {
+                $v->forceFill(['location_id' => $where])->save();
             }
             LandscapePayment::create([
                 'company_id' => $landscapeProject->company_id, 'project_id' => $landscapeProject->id, 'amount' => round((float) $d['amount'], 2), 'mode' => $d['mode'],
                 'paid_on' => $paidOn, 'voucher_group' => $group, 'created_by' => $request->user()->id,
-                'note' => trim(($isCash ? 'Cash credited to the main bank account. ' : 'Credited to the main bank account. ').($d['note'] ?? '')),
+                'note' => trim(($isCash ? 'Cash credited to the landscaping account. ' : 'Credited to the main bank account. ').($d['note'] ?? '')),
             ]);
         });
 
-        return $this->respond($request, $landscapeProject, 'Payment saved and credited to the main bank account.', true);
+        return $this->respond($request, $landscapeProject, $d['mode'] === 'cash' ? 'Cash payment saved and credited to the landscaping account.' : 'Payment saved and credited to the main bank account.', true);
     }
 
     public function cancelPayment(Request $request, LandscapePayment $landscapePayment, AccountingEngine $books): JsonResponse

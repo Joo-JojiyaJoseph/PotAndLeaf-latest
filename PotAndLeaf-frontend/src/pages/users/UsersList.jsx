@@ -158,7 +158,7 @@ export default function UsersList() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Users &amp; roles</h1>
           <p className="text-sm text-muted">Staff who can log in. Each person has their own login and a role that decides what they can do{companyHint}.</p>
@@ -268,27 +268,6 @@ export default function UsersList() {
         }
       >
         <div className="space-y-4">
-          {isSuperAdmin && isCreate && (
-            <div className="rounded-xl bg-leaf-soft/50 p-3">
-              <Field label="Company" required>
-                <Select value={formCompanyId} onChange={(e) => { setFormCompanyId(e.target.value); setPickedCompany(Boolean(e.target.value)); }} className={selectCls}>
-                  <option value="">Select company first…</option>
-                  {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </Select>
-              </Field>
-              <p className="mt-1.5 text-xs text-muted">Choose which company this user belongs to. Your workspace company stays unchanged.</p>
-            </div>
-          )}
-          {isSuperAdmin && editing?.id && (
-            <div className="rounded-xl bg-leaf-soft/50 p-3 sm:col-span-2">
-              <Field label="Company" required>
-                <Select value={formCompanyId} onChange={(e) => setFormCompanyId(e.target.value)} className={selectCls}>
-                  {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </Select>
-              </Field>
-              <p className="mt-1.5 text-xs text-muted">Move this user to another company (role applies in the selected company).</p>
-            </div>
-          )}
           {(editing?.id || !isSuperAdmin || companyReady) && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Full name" required error={err('name')}><Input value={form.name} onChange={set('name')} /></Field>

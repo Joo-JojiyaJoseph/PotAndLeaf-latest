@@ -49,7 +49,7 @@ export default function SalesReturnsList() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Sales returns</h1>
           <p className="text-sm text-muted">Items customers bring back. When confirmed, the stock comes back and the customer owes less{companyHint}.</p>

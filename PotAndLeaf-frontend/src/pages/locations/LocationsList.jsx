@@ -56,7 +56,7 @@ export default function LocationsList() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Locations</h1>
           <p className="text-sm text-muted">Branches and godowns that hold stock{companyHint}. Branches do everything; people based at a godown only work with stock transfers.</p>

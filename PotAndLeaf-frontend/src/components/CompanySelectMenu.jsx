@@ -70,7 +70,7 @@ export function CompanySelectMenu({
         <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-leaf-soft text-leaf">
           <Icon className="size-3.5" />
         </span>
-        <span className="hidden shrink-0 text-xs font-medium text-muted sm:inline">{label}</span>
+        <span className="hidden shrink-0 text-xs font-medium text-[color:var(--color-muted)] sm:inline">{label}</span>
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
           {selected?.label ?? placeholder}
         </span>
@@ -106,7 +106,7 @@ export function CompanySelectMenu({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{opt.label}</span>
                   {opt.sublabel && (
-                    <span className="mt-0.5 block truncate font-mono text-[11px] text-muted">{opt.sublabel}</span>
+                    <span className="mt-0.5 block truncate font-mono text-[11px] opacity-70">{opt.sublabel}</span>
                   )}
                 </span>
                 {active && <CheckIcon className="mt-0.5 size-4 shrink-0 text-white" />}

@@ -89,7 +89,7 @@ export default function BarcodeLabelsPage() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Barcode labels</h1>
           <p className="text-sm text-muted">One row per barcode (each purchase batch has its own). Set how many labels to print, then print the sheet.</p>

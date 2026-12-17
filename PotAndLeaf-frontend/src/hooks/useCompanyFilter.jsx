@@ -15,9 +15,10 @@ function readStoredFilter(isSuperAdmin) {
 
 /**
  * Shared state + helpers for HO super-admin company filtering on list screens.
- * Persists selection in sessionStorage so pagination/search keep the same scope.
+ * The company is chosen on the Dashboard only (pass { showFilter: true } there); the choice is kept in
+ * sessionStorage and every other page reads it, so a super-admin never has to pick a company again.
  */
-export function useCompanyFilter() {
+export function useCompanyFilter({ showFilter = false } = {}) {
   const { activeCompany, companies, isSuperAdmin } = useAuth();
   const [filterCompanyId, setFilterState] = useState(() => readStoredFilter(isSuperAdmin));
 
@@ -48,7 +49,9 @@ export function useCompanyFilter() {
   const companyParams = companyFilterParam(filterCompanyId, isSuperAdmin);
   const viewingCompany = filteredCompanyLabel(companies, filterCompanyId, activeCompany);
 
+  // Only the Dashboard shows the company picker; every other page follows the Dashboard's choice.
   function Filter({ className = '' }) {
+    if (!showFilter) return null;
     return (
       <CompanyFilter
         value={filterCompanyId}

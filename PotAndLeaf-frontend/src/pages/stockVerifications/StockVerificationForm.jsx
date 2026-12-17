@@ -133,7 +133,7 @@ export default function StockVerificationForm() {
   if (isSuperAdmin && !companyReady) {
     return (
       <div className="space-y-5 p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="page-hero flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="page-title">New stock count</h1>
             <p className="text-sm text-muted">Choose which company this physical count belongs to.</p>
@@ -142,15 +142,6 @@ export default function StockVerificationForm() {
             <ArrowLeftIcon className="size-4" /> Back
           </Button>
         </div>
-        <Card className="p-5">
-          <Field label="Company" required>
-            <Select value={formCompanyId} onChange={(e) => setFormCompanyId(e.target.value)} className={selectCls}>
-              <option value="">Select company first…</option>
-              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-          </Field>
-          <p className="mt-1.5 text-xs text-muted">Products and stock levels load after you pick a company.</p>
-        </Card>
       </div>
     );
   }
@@ -165,7 +156,7 @@ export default function StockVerificationForm() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="page-hero flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">New stock count</h1>
           <p className="text-sm text-muted">Count each batch on the shelf (match the barcode label) and type what you find. Submit for approval to adjust stock.</p>
@@ -185,17 +176,6 @@ export default function StockVerificationForm() {
         </div>
       )}
 
-      {isSuperAdmin && (
-        <Card className="p-5">
-          <Field label="Company" required>
-            <Select value={formCompanyId} onChange={(e) => setFormCompanyId(e.target.value)} className={selectCls}>
-              <option value="">Select company first…</option>
-              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-          </Field>
-          <p className="mt-1.5 text-xs text-muted">Count sheet and saved draft belong to this company. Your workspace company stays unchanged.</p>
-        </Card>
-      )}
 
       <Card className="p-5">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

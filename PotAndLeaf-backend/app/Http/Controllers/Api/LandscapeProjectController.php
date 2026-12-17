@@ -73,7 +73,7 @@ class LandscapeProjectController extends Controller
             ->when(filled($request->query('status')), fn ($q) => $q->where('status', $request->query('status')))
             ->when(filled($request->query('location_id')), fn ($q) => $q->where('location_id', $request->query('location_id')))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('title', 'like', "%{$search}%")->orWhere('project_no', 'like', "%{$search}%")->orWhere('customer_name', 'like', "%{$search}%")->orWhere('site_address', 'like', "%{$search}%")))
-            ->orderByDesc('created_at')
+            ->orderByDesc('created_at')->orderByDesc('id')
             ->paginate(min(100, max(1, (int) $request->query('per_page', 20))));
 
         return response()->json([
