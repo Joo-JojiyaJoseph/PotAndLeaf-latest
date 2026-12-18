@@ -79,36 +79,19 @@ it('edits a cash book entry', function () {
     expect($book['receipts'])->toBe(350)->and($book['rows'][0]['narration'])->toBe('Corrected');
 });
 
-it('adds and edits a journal voucher', function () {
+it('does not offer a manual journal voucher (journals are posted by the system)', function () {
     app(\App\Services\ChartOfAccountsService::class)->ensureForCompany($this->company->id);
     $expense = LedgerAccount::forCompany($this->company->id)->where('system_key', 'other_expense')->value('id');
     $capital = LedgerAccount::forCompany($this->company->id)->where('system_key', 'capital')->value('id');
-    $date = now()->toDateString();
 
-    $id = $this->postJson('/api/accounting/vouchers', [
-        'voucher_date' => $date,
+    $this->postJson('/api/accounting/vouchers', [
+        'voucher_date' => now()->toDateString(),
         'voucher_type' => 'journal',
-        'narration' => 'Owner drawing adjustment',
         'entries' => [
             ['ledger_account_id' => $expense, 'debit' => 100, 'credit' => 0],
             ['ledger_account_id' => $capital, 'debit' => 0, 'credit' => 100],
         ],
-    ], $this->apiHeaders())->assertCreated()->json('data.id');
-
-    $this->getJson('/api/accounting/journal?from='.$date.'&to='.$date, $this->apiHeaders())
-        ->assertOk()
-        ->assertJsonPath('data.rows.0.id', $id)
-        ->assertJsonPath('data.rows.0.debit', 100);
-
-    $this->putJson("/api/accounting/vouchers/{$id}", [
-        'voucher_date' => $date,
-        'voucher_type' => 'journal',
-        'narration' => 'Corrected journal',
-        'entries' => [
-            ['ledger_account_id' => $expense, 'debit' => 250, 'credit' => 0],
-            ['ledger_account_id' => $capital, 'debit' => 0, 'credit' => 250],
-        ],
-    ], $this->apiHeaders())->assertOk()->assertJsonPath('data.debit_total', 250);
+    ], $this->apiHeaders())->assertStatus(422)->assertJsonValidationErrors('voucher_type');
 });
 
 it('rejects an unbalanced journal', function () {

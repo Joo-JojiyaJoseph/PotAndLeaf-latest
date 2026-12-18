@@ -94,7 +94,7 @@ describe('Purchase module — API', function () {
 
         expect(Purchase::forCompany($this->company->id)->count())->toBe(1)
             ->and($response->json('data.purchase_no'))->not->toBeEmpty()
-            ->and($response->json('data.invoice_no'))->toBe('INV-000001');
+            ->and($response->json('data.invoice_no'))->toBeNull();   // the supplier's own bill number is typed in; nothing is auto-made
     })->group('purchase', 'PURCHASE-002');
 
     it('PURCHASE-003 select supplier requires valid active supplier', function () {
@@ -351,12 +351,12 @@ describe('Purchase module — API', function () {
             ->and((float) $response->json('data.subtotal'))->toBe($expected['subtotal']);
     })->group('purchase', 'PURCHASE-017');
 
-    it('auto-increments purchase invoice numbers when omitted', function () {
+    it('leaves the supplier invoice number empty when omitted (it is the supplier\'s own bill number)', function () {
         $first = createDraftPurchase($this, [purchaseLine($this->productA->id, 1, 100)]);
         $second = createDraftPurchase($this, [purchaseLine($this->productA->id, 1, 100)]);
 
-        expect($first->invoice_no)->toBe('INV-000001')
-            ->and($second->invoice_no)->toBe('INV-000002');
+        expect($first->invoice_no)->toBeNull()->and($second->invoice_no)->toBeNull()
+            ->and($first->purchase_no)->not->toBe($second->purchase_no);   // our own purchase numbers still run in order
     })->group('purchase');
 
     it('PURCHASE-018 cancel draft purchase', function () {

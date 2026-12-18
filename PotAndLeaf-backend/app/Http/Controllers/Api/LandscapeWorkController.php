@@ -492,6 +492,9 @@ class LandscapeWorkController extends Controller
 
     // ───────── Internals ─────────
 
+    /** General conditions printed on every quotation unless the sales person writes their own. */
+    public const QUOTATION_TERMS = "1. This quotation is valid for the period shown; rates may change after that.\n2. The price covers only the work, plants and materials listed here. Anything extra is quoted and agreed before it is done.\n3. An advance is taken to start the work and is adjusted against the final bill; the balance is paid on completion.\n4. The client gives access to the site, water and electricity during the work.\n5. Plants are guaranteed only with proper watering and care as advised. Damage by weather, pests or neglect after handing over is not covered.\n6. Any change in area, design or plants after approval is charged extra.\n7. GST is charged as shown. Delay caused by weather or site conditions is not counted against the schedule.";
+
     private const DEFAULT_TERMS = "1. The work is done as per the approved estimate and the scope in this work order.\n2. Any change in scope, area or plants will be charged extra and agreed before it is done.\n3. The advance is adjusted against the final bill; the balance is paid on completion.\n4. Plants are guaranteed only with proper watering and care as advised. Damage by weather, pests or neglect after handing over is not covered.\n5. The client gives access to the site, water and electricity during the work.\n6. Signing below confirms the client has read and accepted this work order.";
 
     /** @return array<string, mixed> */
@@ -647,7 +650,7 @@ class LandscapeWorkController extends Controller
             'planting_cost' => (float) ($d['planting_cost'] ?? 0), 'service_charge' => (float) ($d['service_charge'] ?? 0), 'other_charge' => (float) ($d['other_charge'] ?? 0),
             'gst_percent' => (float) ($d['gst_percent'] ?? 0), 'subtotal' => $subtotal, 'gst_amount' => $gst, 'discount' => $discount,
             'total' => round($subtotal + $gst - $discount, 2),
-            'valid_until' => $d['valid_until'] ?? null, 'notes' => $d['notes'] ?? null, 'terms' => $d['terms'] ?? null,
+            'valid_until' => $d['valid_until'] ?? null, 'notes' => $d['notes'] ?? null, 'terms' => filled($d['terms'] ?? null) ? $d['terms'] : self::QUOTATION_TERMS,
         ];
     }
 
@@ -839,7 +842,7 @@ class LandscapeWorkController extends Controller
             'site_address' => $p->site_address, 'site_area_sqft' => $p->site_area_sqft !== null ? (float) $p->site_area_sqft : null,
             'visit_date' => optional($p->visit_date)->toDateString(), 'start_date' => optional($p->start_date)->toDateString(), 'end_date' => optional($p->end_date)->toDateString(),
             'quoted_amount' => (float) $p->quoted_amount, 'advance_received' => (float) $p->advance_received, 'status' => $p->status, 'notes' => $p->notes,
-            'work_order_no' => $p->work_order_no, 'work_order_date' => optional($p->work_order_date)->toDateString(), 'work_order_terms' => $p->work_order_terms,
+            'work_order_no' => $p->work_order_no, 'work_order_date' => optional($p->work_order_date)->toDateString(), 'work_order_terms' => $p->work_order_terms, 'default_quotation_terms' => self::QUOTATION_TERMS,
             'lead_source' => $p->lead_source, 'plan_type' => $p->plan_type ?: 'none', 'plan_type_label' => LandscapeProject::PLAN_TYPES[$p->plan_type ?: 'none'] ?? '', 'requirements' => $p->requirements, 'items_needed' => $p->items_needed, 'plan_files' => array_values($p->plan_files ?? []),
             'report_sent_at' => optional($p->report_sent_at)->toDateTimeString(),
             'signed_at' => optional($p->signed_at)->toDateTimeString(), 'extra_amount' => (float) $p->extra_amount, 'extra_note' => $p->extra_note, 'final_discount' => (float) $p->final_discount,

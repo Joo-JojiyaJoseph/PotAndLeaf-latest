@@ -483,3 +483,39 @@ describe('Purchase Return module — API', function () {
     })->group('purchase-return', 'PRETURN-008');
 
 })->group('purchase-return');
+
+describe('Refunds on returns — API', function () {
+
+    it('refunds a confirmed sales return and refuses to refund more than is due', function () {
+        $this->user->forceFill(['is_super_admin' => true])->save();
+        $product = $this->createProduct(['current_stock' => 20, 'retail_price' => 100, 'gst_rate' => 0]);
+        $sale = confirmSaleForReturn($this, $product, 8, 100);
+        $id = $this->postJson('/api/sales-returns', salesReturnPayload($sale->id, $sale->items->first()->id, 3), returnHeaders($this))->assertCreated()->json('data.id');
+        $this->postJson("/api/sales-returns/{$id}/confirm", [], returnHeaders($this))->assertOk();
+
+        $this->postJson("/api/sales-returns/{$id}/refund", ['amount' => 100, 'mode' => 'cash'], returnHeaders($this))->assertSuccessful();
+        // ₹300 is due in all, ₹100 is paid, so ₹250 more is too much
+        $this->postJson("/api/sales-returns/{$id}/refund", ['amount' => 250, 'mode' => 'cash'], returnHeaders($this))->assertStatus(422);
+        $this->postJson("/api/sales-returns/{$id}/refund", ['amount' => 200, 'mode' => 'upi'], returnHeaders($this))->assertSuccessful();
+    })->group('sales-return');
+
+    it('does not refund a sales return that is still a draft', function () {
+        $this->user->forceFill(['is_super_admin' => true])->save();
+        $product = $this->createProduct(['current_stock' => 20, 'retail_price' => 100, 'gst_rate' => 0]);
+        $sale = confirmSaleForReturn($this, $product, 4, 100);
+        $id = $this->postJson('/api/sales-returns', salesReturnPayload($sale->id, $sale->items->first()->id, 1), returnHeaders($this))->assertCreated()->json('data.id');
+        $this->postJson("/api/sales-returns/{$id}/refund", ['amount' => 50, 'mode' => 'cash'], returnHeaders($this))->assertStatus(422);
+    })->group('sales-return');
+
+    it('refuses a refund on a purchase return when nothing is held as supplier advance', function () {
+        $this->user->forceFill(['is_super_admin' => true])->save();
+        $product = $this->createProduct(['current_stock' => 50, 'gst_rate' => 0]);
+        $purchase = confirmPurchaseForReturn($this, $product, 20, 50);   // bought on credit, so nothing was paid in advance
+        $id = $this->postJson('/api/purchase-returns', purchaseReturnPayload($purchase->id, $purchase->items->first()->id, 4), returnHeaders($this))->assertCreated()->json('data.id');
+        $this->postJson("/api/purchase-returns/{$id}/confirm", [], returnHeaders($this))->assertOk();
+
+        $this->postJson("/api/purchase-returns/{$id}/refund", ['amount' => 100, 'mode' => 'bank'], returnHeaders($this))->assertStatus(422);
+        $this->postJson("/api/purchase-returns/{$id}/refund", ['amount' => 10, 'mode' => 'barter'], returnHeaders($this))->assertStatus(422);
+})->group('purchase-return');
+
+});

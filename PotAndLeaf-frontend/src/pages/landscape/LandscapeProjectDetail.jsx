@@ -31,7 +31,7 @@ const TAB_INFO = {
   report: [ChartBarIcon, 'Profit & commission', 'Cost, profit and staff commission'],
 };
 const blankLine = (kind = 'plant') => ({ kind, product_id: '', name: '', qty: '', unit: 'nos', rate: '' });
-const blankEstimate = (p) => ({ area_sqft: p?.site_area_sqft ?? '', rate_per_sqft: '', planting_cost: '', service_charge: '', other_charge: '', gst_percent: '', discount: '', valid_until: '', notes: '', terms: '', items: [blankLine()] });
+const blankEstimate = (p) => ({ area_sqft: p?.site_area_sqft ?? '', rate_per_sqft: '', planting_cost: '', service_charge: '', other_charge: '', gst_percent: '', discount: '', valid_until: '', notes: '', terms: p?.default_quotation_terms ?? '', items: [blankLine()] });
 
 export default function LandscapeProjectDetail() {
   const { id } = useParams();
@@ -425,7 +425,7 @@ function EstimateTab({ newSignal, d, id, closed, locked, put, fail, ctx, onSend,
   const older = (d.estimates ?? []).filter((e) => e.status === 'superseded');
 
   const openNew = () => { setErrors({}); setEditing(ests[0]?.id ?? null); setForm(ests[0] ? fromEstimate(ests[0], d.project) : blankEstimate(d.project)); };
-  const fromEstimate = (e, p) => ({ ...blankEstimate(p), ...Object.fromEntries(['area_sqft', 'rate_per_sqft', 'planting_cost', 'service_charge', 'other_charge', 'gst_percent', 'discount', 'valid_until', 'notes', 'terms'].map((k) => [k, e[k] ?? ''])), items: e.items.length ? e.items.map((i) => ({ kind: i.kind, product_id: i.product_id ?? '', name: i.name, qty: i.qty, unit: i.unit ?? '', rate: i.rate })) : [blankLine()] });
+  const fromEstimate = (e, p) => ({ ...blankEstimate(p), ...Object.fromEntries(['area_sqft', 'rate_per_sqft', 'planting_cost', 'service_charge', 'other_charge', 'gst_percent', 'discount', 'valid_until', 'notes', 'terms'].map((k) => [k, e[k] ?? ''])), terms: e.terms || p?.default_quotation_terms || '', items: e.items.length ? e.items.map((i) => ({ kind: i.kind, product_id: i.product_id ?? '', name: i.name, qty: i.qty, unit: i.unit ?? '', rate: i.rate })) : [blankLine()] });
   const openEdit = (e) => { setErrors({}); setEditing(e.id); setForm(fromEstimate(e, d.project)); };
 
   // Open the form only when "Make quotation" is pressed while this tab is showing, never just because the tab was opened.
@@ -604,7 +604,7 @@ function EstimateModal({ form, setForm, errors, saving, title, onSave }) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Discount (₹) — taken off the total after GST" error={err('discount') || (f.overDiscount ? 'The discount is more than the total.' : '')}><Input type="number" min="0" step="0.01" value={form.discount} onChange={set('discount')} /></Field>
             <Field label="Notes for the client"><Textarea rows={2} value={form.notes} onChange={set('notes')} placeholder="Scope, plant guarantee, payment terms…" /></Field>
-            <Field label="Terms & conditions (printed and sent with the quotation)"><Textarea rows={3} value={form.terms} onChange={set('terms')} placeholder="50% advance, balance on completion. Plants guaranteed with proper care…" /></Field>
+            <Field label="Terms & conditions (printed and sent with the quotation)"><Textarea rows={6} value={form.terms} onChange={set('terms')} placeholder="50% advance, balance on completion. Plants guaranteed with proper care…" /></Field>
           </div>
 
             </div>

@@ -28,6 +28,8 @@ class ChartOfAccountsService
         'branch_cash'       => ['code' => 'IBC',  'name' => 'Inter-branch Cash',   'account_type' => 'asset'],
         // Cash handed to the landscape team for running expenses, until it is spent or returned.
         'landscape_petty'   => ['code' => 'LPC',  'name' => 'Landscape Petty Cash', 'account_type' => 'asset'],
+        // Wages and cash expenses of landscape jobs, paid from the landscaping cash book on the daily work sheet.
+        'landscape_cost'    => ['code' => 'LWC',  'name' => 'Landscape Work Cost',  'account_type' => 'expense'],
     ];
 
     public function __construct(private readonly SettingsService $settings) {}

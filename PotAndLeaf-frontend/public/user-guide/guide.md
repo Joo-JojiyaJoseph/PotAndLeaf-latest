@@ -1802,3 +1802,5 @@ Every list (Sales, Purchases, Returns, Orders, Rentals, Receipts, Payments, Prod
 > **Payments:** there are now two buttons, **Add advance** and **Add payment**, and the form has an Advance / Payment switch. Advances carry an "Advance" tag in the list. The day-by-day list has more breathing space.
 > **Day by day:** each day now starts with a solid green header bar, so the days stand apart.
 > **Work tab:** the five day blocks are simpler and roomier (icon, title and figure only), with more space between the sections.
+
+> **Quotation terms, cash handover slip, daily work in the cash book:** a new quotation now starts with standard general conditions already filled in (edit them if needed). In Accounting → Cash sent between branches, the printer icon prints a Cash handover slip with From, To, amount and signature lines. On a landscape job, the wages, cash payments and materials saved in Add today's work now go out of the landscaping cash book, as one voucher per project that names the project.

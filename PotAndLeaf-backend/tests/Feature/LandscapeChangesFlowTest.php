@@ -387,3 +387,178 @@ it('records a free-form change of any kind, with or without a price', function (
     expect(count($rows))->toBe(2);
     expect(collect($rows)->pluck('price_effect')->sort()->values()->all())->toEqual([0, 1200]);
 });
+
+it('keeps staff commission on a project and pays it only after the work is completed', function () {
+    $id = lcApproved($this);
+    lcStart($this, $id);
+    $r = lc($this, 'post', "/api/landscape/projects/$id/commissions", ['staff_name' => 'Ravi', 'role' => 'brought', 'basis' => 'value', 'percent' => 2])->assertSuccessful();
+    $cid = collect($r->json('data.commissions'))->firstWhere('staff_name', 'Ravi')['id'];
+    // change it, then see it is too early to pay
+    lc($this, 'put', "/api/landscape/commissions/$cid", ['staff_name' => 'Ravi', 'role' => 'worked', 'basis' => 'fixed', 'amount' => 1500])->assertOk();
+    lc($this, 'post', "/api/landscape/commissions/$cid/pay")->assertStatus(422);
+    lc($this, 'post', "/api/landscape/projects/$id/complete", [])->assertOk();
+    lc($this, 'post', "/api/landscape/commissions/$cid/pay")->assertOk();
+    // once paid it can be neither changed, removed nor paid twice
+    lc($this, 'put', "/api/landscape/commissions/$cid", ['staff_name' => 'Ravi', 'role' => 'worked', 'basis' => 'fixed', 'amount' => 9])->assertStatus(422);
+    lc($this, 'delete', "/api/landscape/commissions/$cid")->assertStatus(422);
+    lc($this, 'post', "/api/landscape/commissions/$cid/pay")->assertStatus(422);
+    // a role or basis that does not exist is refused
+    $id2 = lcApproved($this, 'Second');
+    lc($this, 'post', "/api/landscape/projects/$id2/commissions", ['staff_name' => 'X', 'role' => 'boss', 'basis' => 'value'])->assertStatus(422);
+});
+
+it('removes an unpaid commission', function () {
+    $id = lcApproved($this);
+    $r = lc($this, 'post', "/api/landscape/projects/$id/commissions", ['staff_name' => 'Mini', 'role' => 'supervised', 'basis' => 'fixed', 'amount' => 500])->assertSuccessful();
+    $cid = collect($r->json('data.commissions'))->firstWhere('staff_name', 'Mini')['id'];
+    lc($this, 'delete', "/api/landscape/commissions/$cid")->assertOk();
+    expect(collect(lc($this, 'get', "/api/landscape/projects/$id")->json('data.commissions'))->pluck('staff_name')->all())->not->toContain('Mini');
+});
+
+it('lists plants to pick from, lists saved day sheets and deletes one', function () {
+    lc($this, 'get', '/api/landscape/products')->assertOk();
+    $id = lcApproved($this);
+    lc($this, 'post', "/api/landscape/projects/$id/sign")->assertOk();
+    lc($this, 'put', '/api/landscape/statements', ['date' => now()->toDateString(), 'location_id' => $this->div->id, 'opening_balance' => 0,
+        'sites' => [['project_id' => $id, 'party_name' => 'Anu', 'workers' => [['name' => 'Ravi', 'wage' => 800]]]]])->assertOk();
+    $list = lc($this, 'get', '/api/landscape/statements/list?location_id='.$this->div->id)->assertOk()->json('data');
+    expect($list)->not->toBeEmpty();
+    $sid = collect($list)->first()['id'];
+    lc($this, 'delete', "/api/landscape/statements/$sid")->assertOk();
+    expect(lc($this, 'get', '/api/landscape/statements/list?location_id='.$this->div->id)->json('data'))->toBeEmpty();
+});
+
+/** The landscaping cash book's closing cash. */
+function lcCashBook(object $t): float
+{
+    $cash = app(\App\Services\ChartOfAccountsService::class)->systemAccount($t->co->id, 'cash');
+    $q = \App\Models\AccountingEntry::query()->where('ledger_account_id', $cash->id)
+        ->whereHas('voucher', fn ($v) => $v->posted()->where('location_id', $t->div->id));
+
+    return round((float) $q->sum('debit') - (float) $q->sum('credit'), 2);
+}
+
+function lcDaySheet(object $t, string $id, array $body = []): \Illuminate\Testing\TestResponse
+{
+    return lc($t, 'put', "/api/landscape/projects/$id/day", array_merge(['date' => now()->toDateString(),
+        'workers' => [['name' => 'Ravi', 'wage' => 800], ['name' => 'Sita', 'wage' => 700]],
+        'payments' => [['name' => 'Auto fare', 'amount' => 150]], 'materials' => [['name' => 'Soil', 'amount' => 350]]], $body));
+}
+
+describe('Default quotation terms', function () {
+    it('fills the general conditions when the sales person leaves the terms empty', function () {
+        $id = lcApproved($this);
+        $est = lc($this, 'get', "/api/landscape/projects/$id")->json('data.estimates.0');
+        expect($est['terms'])->toContain('This quotation is valid')->toContain('Plants are guaranteed');
+    });
+
+    it('offers the same text to the screen so a new quotation starts filled in', function () {
+        $id = lcApproved($this);
+        $p = lc($this, 'get', "/api/landscape/projects/$id")->json('data.project');
+        expect($p['default_quotation_terms'])->toBe(\App\Http\Controllers\Api\LandscapeWorkController::QUOTATION_TERMS);
+    });
+
+    it('keeps the terms the sales person wrote themselves', function () {
+        $id = lc($this, 'post', '/api/landscape/projects', ['title' => 'Own terms', 'location_id' => $this->div->id, 'service_type' => 'outdoor_landscaping', 'status' => 'enquiry', 'customer_name' => 'Anu', 'customer_phone' => '9000000001'])->json('data.id');
+        $est = lc($this, 'post', "/api/landscape/projects/$id/estimates", ['area_sqft' => 100, 'rate_per_sqft' => 10, 'terms' => 'Pay in full before work.', 'items' => []])->assertCreated()->json('data.estimate') ?? [];
+        $shown = lc($this, 'get', "/api/landscape/projects/$id")->json('data.estimates.0.terms');
+        expect($shown)->toBe('Pay in full before work.');
+    });
+
+    it('prints the terms in the WhatsApp quotation text', function () {
+        $id = lcApproved($this);
+        $text = json_encode(lc($this, 'get', "/api/landscape/projects/$id")->json('data'));
+        expect($text)->toContain('This quotation is valid');
+    });
+});
+
+describe('Daily wages and expenses in the landscaping cash book', function () {
+    it('takes the day\'s wages, cash payments and materials out of the landscaping cash book, naming the project', function () {
+        $id = lcApproved($this, 'Villa Garden');
+        lcCash($this, 10000);
+        lcStart($this, $id);
+        lcDaySheet($this, $id)->assertOk();
+        expect(lcCashBook($this))->toBe(10000.0 - 2000.0);   // 800 + 700 + 150 + 350
+        $v = AccountingTransaction::where('source_type', 'landscape_daily')->where('status', 'posted')->firstOrFail();
+        expect($v->voucher_type)->toBe('cash_payment')->and((string) $v->location_id)->toBe((string) $this->div->id)
+            ->and($v->narration)->toContain('Villa Garden')->toContain('wages ₹1,500.00')->toContain('cash payments ₹150.00')->toContain('materials ₹350.00');
+    });
+
+    it('does not touch the main branch cash book', function () {
+        $id = lcApproved($this);
+        lcStart($this, $id);
+        lcDaySheet($this, $id)->assertOk();
+        $cash = app(\App\Services\ChartOfAccountsService::class)->systemAccount($this->co->id, 'cash');
+        $q = \App\Models\AccountingEntry::query()->where('ledger_account_id', $cash->id)->whereHas('voucher', fn ($v) => $v->posted()->where('location_id', $this->main->id));
+        expect((float) $q->sum('credit'))->toBe(0.0);
+    });
+
+    it('replaces the vouchers when the same day is saved again, never doubling the cash out', function () {
+        $id = lcApproved($this);
+        lcCash($this, 10000);
+        lcStart($this, $id);
+        lcDaySheet($this, $id)->assertOk();
+        lcDaySheet($this, $id, ['workers' => [['name' => 'Ravi', 'wage' => 900]], 'payments' => [], 'materials' => []])->assertOk();
+        expect(lcCashBook($this))->toBe(9100.0)
+            ->and(AccountingTransaction::where('source_type', 'landscape_daily')->where('status', 'posted')->count())->toBe(1);
+    });
+
+    it('posts nothing when the day has no money in it', function () {
+        $id = lcApproved($this);
+        lcStart($this, $id);
+        lcDaySheet($this, $id, ['workers' => [], 'payments' => [], 'materials' => [], 'work_status' => 'Soil levelled'])->assertOk();
+        expect(AccountingTransaction::where('source_type', 'landscape_daily')->count())->toBe(0);
+    });
+
+    it('posts one voucher for each project when two jobs share the branch day', function () {
+        $a = lcApproved($this, 'Alpha Villa');
+        $b = lcApproved($this, 'Beta Flat');
+        lcCash($this, 10000);
+        lcStart($this, $a);
+        lcStart($this, $b);
+        lcDaySheet($this, $a, ['workers' => [['name' => 'Ravi', 'wage' => 500]], 'payments' => [], 'materials' => []])->assertOk();
+        lcDaySheet($this, $b, ['workers' => [['name' => 'Sita', 'wage' => 600]], 'payments' => [], 'materials' => []])->assertOk();
+        $rows = AccountingTransaction::where('source_type', 'landscape_daily')->where('status', 'posted')->pluck('narration')->all();
+        expect($rows)->toHaveCount(2)->and(implode('|', $rows))->toContain('Alpha Villa')->toContain('Beta Flat')
+            ->and(lcCashBook($this))->toBe(10000.0 - 1100.0);
+    });
+
+    it('takes the money back when the day sheet is deleted', function () {
+        $id = lcApproved($this);
+        lcCash($this, 10000);
+        lcStart($this, $id);
+        lcDaySheet($this, $id)->assertOk();
+        $sid = collect(lc($this, 'get', '/api/landscape/statements/list?location_id='.$this->div->id)->json('data'))->first()['id'];
+        lc($this, 'delete', "/api/landscape/statements/$sid")->assertOk();
+        expect(lcCashBook($this))->toBe(10000.0);
+    });
+
+    it('also posts the wages of a plain site on the branch sheet that has no project', function () {
+        lcCash($this, 5000);
+        lc($this, 'put', '/api/landscape/statements', ['date' => now()->toDateString(), 'location_id' => $this->div->id, 'opening_balance' => 0,
+            'sites' => [['party_name' => 'Walk-in garden', 'workers' => [['name' => 'Ravi', 'wage' => 400]]]]])->assertOk();
+        $v = AccountingTransaction::where('source_type', 'landscape_daily')->where('status', 'posted')->firstOrFail();
+        expect($v->narration)->toContain('Walk-in garden')->and(lcCashBook($this))->toBe(4600.0);
+    });
+});
+
+describe('Cash handover slip', function () {
+    it('lists everything the slip prints: from, to, amount, date, voucher number and status', function () {
+        lcCash($this, 5000);
+        $r = $this->postJson('/api/accounting/cash-transfers', ['from_location_id' => $this->div->id, 'to_location_id' => $this->main->id, 'amount' => 3000, 'transfer_date' => now()->toDateString(), 'narration' => 'Weekly handover'], ($this->h)())->assertCreated();
+        $row = collect($this->getJson('/api/accounting/cash-transfers', ($this->h)())->json('data'))->firstWhere('id', $r->json('data.id'));
+        expect($row)->toMatchArray(['from' => 'Landscape', 'amount' => 3000, 'status' => 'done'])->and($row['to'])->not->toBeEmpty()
+            ->and($row['voucher_no'])->toContain('/')->and($row['date'])->toBe(now()->toDateString())->and($row['narration'])->toContain('Weekly handover');
+        expect(lcCashBook($this))->toBe(2000.0);
+    });
+
+    it('marks a cancelled handover so the slip can say it is not valid', function () {
+        lcCash($this, 5000);
+        $id = $this->postJson('/api/accounting/cash-transfers', ['from_location_id' => $this->div->id, 'to_location_id' => $this->main->id, 'amount' => 1000, 'transfer_date' => now()->toDateString()], ($this->h)())->json('data.id');
+        app('auth')->forgetGuards();
+        $this->deleteJson("/api/accounting/cash-transfers/$id", [], ($this->h)())->assertOk();
+        app('auth')->forgetGuards();
+        $row = collect($this->getJson('/api/accounting/cash-transfers', ($this->h)())->json('data'))->firstWhere('id', $id);
+        expect($row['status'])->toBe('cancelled')->and(lcCashBook($this))->toBe(5000.0);
+    });
+});

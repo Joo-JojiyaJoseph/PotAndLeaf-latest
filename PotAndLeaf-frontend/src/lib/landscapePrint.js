@@ -160,3 +160,16 @@ export function printPlantVoucher({ company, project, movement: m }) {
   <p class="muted" style="margin-top:10px">${isReturn ? 'The value of the returned plants is deducted from what the customer owes on this project.' : 'No bill is made at issue. The plants are charged to the project.'}</p>
   <div class="sign"><div>Received by<br><span class="muted">${esc(project.customer_name || '')}</span></div><div>For ${esc(company.name)}<br><span class="muted">Authorised signatory</span></div></div>`);
 }
+
+/** Slip for cash handed from one branch's cash book to another (for example landscaping → main office). */
+export function printCashHandoverSlip({ company, transfer: t }) {
+  const words = (t.narration ?? '').replace(/^Cash transfer:[^·]*·?\s*/, '');
+  open(`${header(company, 'CASH HANDOVER SLIP', [`No. ${t.voucher_no ?? ''}`, `Date ${dt(t.date)}`])}
+  <div class="grid2"><div class="box"><div class="muted">CASH GIVEN BY (FROM)</div><b style="font-size:15px">${esc(t.from || '—')}</b></div>
+  <div class="box"><div class="muted">CASH RECEIVED AT (TO)</div><b style="font-size:15px">${esc(t.to || '—')}</b></div></div>
+  <table><thead><tr><th>Details</th><th class="r">Amount</th></tr></thead><tbody>
+  <tr><td>Cash handed over from <b>${esc(t.from || '')}</b> to <b>${esc(t.to || '')}</b>${words ? `<div class="muted">${esc(words)}</div>` : ''}</td><td class="r"><b>${money(t.amount)}</b></td></tr></tbody></table>
+  ${t.status === 'cancelled' ? '<div class="box" style="color:#b00020"><b>This transfer is cancelled. Do not accept this slip.</b></div>' : ''}
+  <p class="muted" style="margin-top:10px">The amount is taken out of the ${esc(t.from || 'sending')} cash book and added to the ${esc(t.to || 'receiving')} cash book.</p>
+  <div class="sign"><div>Handed over by<br><span class="muted">${esc(t.from || '')}</span></div><div>Received by<br><span class="muted">${esc(t.to || '')}</span></div></div>`);
+}

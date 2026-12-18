@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowsRightLeftIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { ArrowsRightLeftIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
 import api from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { apiMessage } from '../../lib/formErrors';
 import { useToast } from '../../lib/toast';
 import { Badge, Button, Card, Field, Input, Modal, Select, TableWrap } from '../../components/ui';
+import { printCashHandoverSlip } from '../../lib/landscapePrint';
 import { formatCurrency, formatDate, todayISO } from '../../lib/format';
 
 /**
@@ -87,7 +88,10 @@ export default function CashTransferPanel({ companyParams = {}, canPick = true }
                     <td className="pr-3">{t.to}</td>
                     <td className="pr-3 text-right tabular-nums">{formatCurrency(t.amount)}</td>
                     <td className="pr-3">{t.status === 'cancelled' ? <Badge tone="danger">Cancelled</Badge> : (t.narration ?? '').replace(/^Cash transfer:[^·]*·?\s*/, '')}</td>
-                    <td className="text-right">
+                    <td className="whitespace-nowrap text-right">
+                      <Button variant="ghost" size="icon" aria-label="Print handover slip" title="Print handover slip" onClick={() => printCashHandoverSlip({ company: activeCompany ?? {}, transfer: t })}>
+                        <PrinterIcon className="size-4" />
+                      </Button>
                       {t.status !== 'cancelled' && can('accounts.delete') ? (
                         <Button variant="ghost" size="icon" aria-label="Cancel transfer" disabled={cancel.isPending} onClick={() => { if (window.confirm('Cancel this cash transfer in both cash books?')) cancel.mutate(t.id); }}>
                           <TrashIcon className="size-4" />

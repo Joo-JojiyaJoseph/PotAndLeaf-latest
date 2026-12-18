@@ -149,6 +149,7 @@ class LandscapeStatementController extends Controller
                 'total_receipts' => $receipts, 'total_payments' => $payments, 'closing_balance' => round($opening + $receipts - $payments, 2), 'notes' => $data['notes'] ?? null,
             ])->save();
             $this->syncProjectCosts($st);
+            $this->postCashBook($st, $request->user()->id);
 
             return $st;
         });
@@ -245,11 +246,43 @@ class LandscapeStatementController extends Controller
         $this->allow($request, 'landscape.manage');
         abort_unless((string) $landscapeDailyStatement->company_id === (string) $this->companyId($request), 404);
         DB::transaction(function () use ($landscapeDailyStatement) {
+            app(\App\Services\AccountingEngine::class)->cancelBySource('landscape_daily', (string) $landscapeDailyStatement->id);
             LandscapeWorkEntry::where('statement_id', $landscapeDailyStatement->id)->delete();
             $landscapeDailyStatement->delete();
         });
 
         return $this->message('Statement deleted.');
+    }
+
+    /**
+     * The day's wages, cash payments and materials of each site go out of the landscaping cash book: one cash-payment
+     * voucher per site, named after the project. Saving the day again cancels the old vouchers and posts fresh ones.
+     */
+    private function postCashBook(LandscapeDailyStatement $st, int $userId): void
+    {
+        $books = app(\App\Services\AccountingEngine::class);
+        $books->cancelBySource('landscape_daily', (string) $st->id);
+        $account = app(\App\Services\ChartOfAccountsService::class)->systemAccount($st->company_id, 'landscape_cost');
+        $day = $st->statement_date->format('d M Y');
+        foreach ($st->sites ?? [] as $site) {
+            $wages = round((float) ($site['workers_total'] ?? 0), 2);
+            $cash = round((float) ($site['payments_total'] ?? 0), 2);
+            $material = round((float) ($site['materials_total'] ?? 0), 2);
+            $total = round($wages + $cash + $material, 2);
+            if ($total <= 0) {
+                continue;
+            }
+            $p = filled($site['project_id'] ?? null) ? LandscapeProject::query()->forCompany($st->company_id)->find($site['project_id']) : null;
+            $who = $p ? trim("{$p->project_no} {$p->title}".($p->customer_name ? " ({$p->customer_name})" : '')) : ('Site '.($site['party_name'] ?: 'without a project'));
+            $parts = array_filter([$wages > 0 ? 'wages ₹'.number_format($wages, 2) : null, $cash > 0 ? 'cash payments ₹'.number_format($cash, 2) : null, $material > 0 ? 'materials ₹'.number_format($material, 2) : null]);
+            $v = $books->post($st->company_id, [
+                'voucher_type' => 'cash_payment', 'voucher_date' => $st->statement_date->toDateString(), 'amount' => $total,
+                'counterpart_account_id' => $account->id,
+                'narration' => "Landscape project {$who} — daily work {$day}: ".implode(', ', $parts),
+                'source_type' => 'landscape_daily', 'source_id' => (string) $st->id,
+            ], $userId);
+            $v->forceFill(['location_id' => $st->location_id])->save();
+        }
     }
 
     /** A site linked to a running project passes its cash payments and materials to that project's day-wise cost. */
