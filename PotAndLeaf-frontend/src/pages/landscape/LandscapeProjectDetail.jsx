@@ -59,7 +59,19 @@ export default function LandscapeProjectDetail() {
   const approved = useMemo(() => d?.estimates?.find((e) => e.id === d.project.approved_estimate_id), [d]);
   useEffect(() => { if (d && tab === null) setTab('overview'); }, [d, tab]);
   if (q.isLoading) return <div className="flex justify-center py-24"><Spinner className="size-6" /></div>;
-  if (!d) return <div className="p-6 text-sm text-muted">Project not found.</div>;
+  if (!d) {
+    const code = q.error?.response?.status;
+    const why = code === 404 ? 'This project is not in the company you have selected, or it was deleted. Switch company at the top, or open it from the Landscape Projects list.'
+      : code === 403 ? 'You do not have permission to open landscape projects.'
+      : apiMessage(q.error, 'The project could not be loaded.');
+    return (
+      <div className="space-y-3 p-6 text-sm">
+        <div className="font-medium text-ink">{code === 404 ? 'Project not found.' : 'Could not open this project.'}</div>
+        <p className="text-muted">{why}{code ? ` (error ${code})` : ''}</p>
+        <div className="flex gap-2"><Button size="sm" onClick={() => q.refetch()}>Try again</Button><Link to="/landscape"><Button size="sm" variant="ghost">Back to projects</Button></Link></div>
+      </div>
+    );
+  }
   const p = d.project;
   const live = (d.estimates ?? []).find((e) => e.status !== 'superseded');
   const approveAsk = async (e) => { if (await confirm({ title: `Approve ${e.estimate_no}?`, message: `Client agreed to ${formatCurrency(e.total)}. A work order is made.`, confirmLabel: 'Approve' })) approveM.mutate(e.id); };
