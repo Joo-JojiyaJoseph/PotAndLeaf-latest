@@ -41,9 +41,14 @@ class LandscapeWorkController extends Controller
     {
         $this->allow($request, 'landscape.view');
         $companyId = $request->attributes->get('company')->id;
+        // Stock of every plant at each branch, so the issue form can show what is at the branch chosen.
+        $perBranch = [];
+        foreach (app(\App\Services\LocationStockService::class)->balances($companyId)->all() as $b) {
+            $perBranch[$b['product_id']][$b['location_id']] = (float) $b['qty'];
+        }
         $rows = \App\Models\Product::forCompany($companyId)->where('status', 'active')->with(['unit:id,short_name,name', 'category:id,name'])->orderBy('name')->limit(3000)
             ->get(['id', 'sku', 'name', 'retail_price', 'unit_id', 'images', 'category_id', 'length_cm', 'width_cm', 'height_cm'])
-            ->map(fn ($p) => ['id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'retail_price' => (float) $p->retail_price, 'unit' => $p->unit?->short_name ?? $p->unit?->name,
+            ->map(fn ($p) => ['id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'retail_price' => (float) $p->retail_price, 'unit' => $p->unit?->short_name ?? $p->unit?->name, 'stocks' => (object) ($perBranch[$p->id] ?? []),
                 'category' => $p->category?->name,
                 'size' => collect([['H', $p->height_cm], ['L', $p->length_cm], ['W', $p->width_cm]])->filter(fn ($x) => (float) $x[1] > 0)->map(fn ($x) => $x[0].' '.rtrim(rtrim(number_format((float) $x[1], 1, '.', ''), '0'), '.').' cm')->implode(' × ') ?: null,
                 'image' => \App\Support\Media\MediaUrl::resolveMany($p->images ?? [])[0] ?? null]);
@@ -289,13 +294,21 @@ class LandscapeWorkController extends Controller
         if ($landscapeProject->status !== 'in_progress') {
             throw ValidationException::withMessages(['status' => 'Only a project in progress can be completed.']);
         }
-        $data = $request->validate(['completion_note' => ['nullable', 'string', 'max:2000']]);
+        $data = $request->validate([
+            'completion_note' => ['nullable', 'string', 'max:2000'],
+            'completion_details' => ['nullable', 'array'],
+            'completion_details.done_on' => ['nullable', 'date'],
+            'completion_details.handed_to' => ['nullable', 'string', 'max:120'],
+            'completion_details.remarks' => ['nullable', 'string', 'max:1000'],
+            'completion_details.final_area_sqft' => ['nullable', 'numeric', 'min:0'],
+        ]);
         $extras = app(LandscapeExtrasController::class)->finalBillData($request);
         if ($extras) {
             $landscapeProject->update($extras);
             $landscapeProject->refresh();
         }
-        $landscapeProject->update(['status' => 'completed', 'completed_at' => now(), 'end_date' => now()->toDateString(), 'completion_note' => $data['completion_note'] ?? null]);
+        $landscapeProject->update(['status' => 'completed', 'completed_at' => now(), 'end_date' => now()->toDateString(), 'completion_note' => $data['completion_note'] ?? null,
+            'completion_details' => collect($data['completion_details'] ?? [])->filter(fn ($v) => filled($v))->all() ?: null]);
         $sent = $this->notifyCompleted($landscapeProject->fresh());
 
         return $this->ok($this->payload($request, $landscapeProject->fresh()), 'Work completed. The report is ready.'.($sent ? ' '.$sent : ''));
@@ -365,9 +378,46 @@ class LandscapeWorkController extends Controller
             }
         }
 
-        // 2) Profit statement to the owner / manager numbers.
+        // 2) Work completion details, then the profit statement, to the GM / MD numbers saved in Settings.
         $phones = collect(preg_split('/[,;\s]+/', (string) $settings->get($p->company_id, 'landscape_report_whatsapp_phones')))->filter(fn ($x) => strlen(preg_replace('/\D/', '', (string) $x)) >= 10)->unique()->values();
         if ($phones->isNotEmpty()) {
+            $det = $p->completion_details ?? [];
+            $received = (float) \App\Models\LandscapePayment::query()->where('project_id', $p->id)->where('status', 'received')->sum('amount');
+            $area = $this->currentArea($p);
+            $info = ["*Work completed — {$p->project_no}*", $company, "Work: {$p->title}".($p->customer_name ? " ({$p->customer_name})" : ''), ''];
+            if ($p->site_address) {
+                $info[] = 'Site: '.$p->site_address;
+            }
+            $info[] = 'Branch: '.($p->location?->name ?? '—');
+            if ($area) {
+                $info[] = 'Area: '.number_format($area, 2).' sq ft';
+            }
+            $info[] = 'Completed on: '.($det['done_on'] ?? now()->toDateString());
+            $info[] = "Work days: {$report['work_days']}";
+            if (filled($p->completion_note)) {
+                $info[] = 'Work done: '.$p->completion_note;
+            }
+            if (filled($det['final_area_sqft'] ?? null)) {
+                $info[] = 'Final measured area: '.number_format((float) $det['final_area_sqft'], 2).' sq ft';
+            }
+            if (filled($det['handed_to'] ?? null)) {
+                $info[] = 'Handed over to: '.$det['handed_to'];
+            }
+            if (filled($det['remarks'] ?? null)) {
+                $info[] = 'Remarks: '.$det['remarks'];
+            }
+            $info[] = 'Final bill: '.$m($report['contract_value'] ?? 0);
+            $info[] = 'Received from the customer: '.$m($received);
+            $info[] = '*Balance to collect: '.$m(max(0, (float) ($report['contract_value'] ?? 0) - $received)).'*';
+            $infoText = implode("\n", $info);
+            $okInfo = 0;
+            foreach ($phones as $ph) {
+                $res = $wa->sendMessage($ph, $infoText);
+                $log('landscape_completion', $ph, $infoText, $res);
+                $okInfo += $res['success'] ? 1 : 0;
+            }
+            $notes[] = "Completion details sent to {$okInfo} of {$phones->count()} management number(s).";
+
             $lines = ["*Landscape profit statement — {$p->project_no}*", $company, "Work: {$p->title}".($p->customer_name ? " ({$p->customer_name})" : ''), ''];
             $lines[] = 'Income (without GST): '.$m($report['net_revenue']);
             $lines[] = 'Labour: '.$m($report['labour']);
@@ -605,6 +655,9 @@ class LandscapeWorkController extends Controller
             'planting_cost'  => ['nullable', 'numeric', 'min:0'],
             'service_charge' => ['nullable', 'numeric', 'min:0'],
             'other_charge'   => ['nullable', 'numeric', 'min:0'],
+            'extra_charges'  => ['nullable', 'array', 'max:30'],
+            'extra_charges.*.label'  => ['nullable', 'string', 'max:120'],
+            'extra_charges.*.amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'gst_percent'    => ['nullable', 'numeric', 'min:0', 'max:50'],
             'discount'       => ['nullable', 'numeric', 'min:0'],
             'valid_until'    => ['nullable', 'date'],
@@ -641,13 +694,19 @@ class LandscapeWorkController extends Controller
             $lines += round((float) $i['qty'] * (float) $i['rate'], 2);
         }
         $work = round((float) ($d['area_sqft'] ?? 0) * (float) ($d['rate_per_sqft'] ?? 0), 2);
+        // Named extra expenses (site visit, transport, permit…) add up into the "other charge".
+        $extras = collect($d['extra_charges'] ?? [])->filter(fn ($x) => (float) ($x['amount'] ?? 0) > 0)
+            ->map(fn ($x) => ['label' => trim((string) ($x['label'] ?? '')) ?: 'Extra expense', 'amount' => round((float) $x['amount'], 2)])->values()->all();
+        if (array_key_exists('extra_charges', $d)) {
+            $d['other_charge'] = round(array_sum(array_column($extras, 'amount')), 2);
+        }
         $subtotal = round($work + $lines + (float) ($d['planting_cost'] ?? 0) + (float) ($d['service_charge'] ?? 0) + (float) ($d['other_charge'] ?? 0), 2);
         $gst = round($subtotal * (float) ($d['gst_percent'] ?? 0) / 100, 2);
         $discount = round(min((float) ($d['discount'] ?? 0), $subtotal + $gst), 2);
 
         return [
             'area_sqft' => (float) ($d['area_sqft'] ?? 0), 'rate_per_sqft' => (float) ($d['rate_per_sqft'] ?? 0),
-            'planting_cost' => (float) ($d['planting_cost'] ?? 0), 'service_charge' => (float) ($d['service_charge'] ?? 0), 'other_charge' => (float) ($d['other_charge'] ?? 0),
+            'planting_cost' => (float) ($d['planting_cost'] ?? 0), 'service_charge' => (float) ($d['service_charge'] ?? 0), 'other_charge' => (float) ($d['other_charge'] ?? 0), 'extra_charges' => $extras,
             'gst_percent' => (float) ($d['gst_percent'] ?? 0), 'subtotal' => $subtotal, 'gst_amount' => $gst, 'discount' => $discount,
             'total' => round($subtotal + $gst - $discount, 2),
             'valid_until' => $d['valid_until'] ?? null, 'notes' => $d['notes'] ?? null, 'terms' => filled($d['terms'] ?? null) ? $d['terms'] : self::QUOTATION_TERMS,
@@ -833,6 +892,16 @@ class LandscapeWorkController extends Controller
     }
 
     /** @return array<string, mixed> */
+    /** The one area figure to trust: the latest area change, else the approved quotation, else what the enquiry said. */
+    public function currentArea(LandscapeProject $p): ?float
+    {
+        $changed = $p->changes()->where('kind', 'area')->latest('created_at')->latest('id')->value('new_number');
+        $quoted = $p->approved_estimate_id ? LandscapeEstimate::query()->whereKey($p->approved_estimate_id)->value('area_sqft') : null;
+        $v = $changed ?? (($quoted && (float) $quoted > 0) ? $quoted : null) ?? $p->site_area_sqft;
+
+        return $v !== null ? round((float) $v, 2) : null;
+    }
+
     private function projectRow(LandscapeProject $p): array
     {
         return [
@@ -843,6 +912,7 @@ class LandscapeWorkController extends Controller
             'visit_date' => optional($p->visit_date)->toDateString(), 'start_date' => optional($p->start_date)->toDateString(), 'end_date' => optional($p->end_date)->toDateString(),
             'quoted_amount' => (float) $p->quoted_amount, 'advance_received' => (float) $p->advance_received, 'status' => $p->status, 'notes' => $p->notes,
             'work_order_no' => $p->work_order_no, 'work_order_date' => optional($p->work_order_date)->toDateString(), 'work_order_terms' => $p->work_order_terms, 'default_quotation_terms' => self::QUOTATION_TERMS,
+            'current_area_sqft' => $this->currentArea($p), 'bill_lines' => array_values($p->bill_lines ?? []), 'completion_details' => $p->completion_details,
             'lead_source' => $p->lead_source, 'plan_type' => $p->plan_type ?: 'none', 'plan_type_label' => LandscapeProject::PLAN_TYPES[$p->plan_type ?: 'none'] ?? '', 'requirements' => $p->requirements, 'items_needed' => $p->items_needed, 'plan_files' => array_values($p->plan_files ?? []),
             'report_sent_at' => optional($p->report_sent_at)->toDateTimeString(),
             'signed_at' => optional($p->signed_at)->toDateTimeString(), 'extra_amount' => (float) $p->extra_amount, 'extra_note' => $p->extra_note, 'final_discount' => (float) $p->final_discount,
@@ -858,7 +928,7 @@ class LandscapeWorkController extends Controller
         return [
             'id' => $e->id, 'revision' => $e->revision, 'estimate_no' => $e->estimate_no, 'status' => $e->status,
             'area_sqft' => (float) $e->area_sqft, 'rate_per_sqft' => (float) $e->rate_per_sqft,
-            'planting_cost' => (float) $e->planting_cost, 'service_charge' => (float) $e->service_charge, 'other_charge' => (float) $e->other_charge,
+            'planting_cost' => (float) $e->planting_cost, 'service_charge' => (float) $e->service_charge, 'other_charge' => (float) $e->other_charge, 'extra_charges' => array_values($e->extra_charges ?? []),
             'gst_percent' => (float) $e->gst_percent, 'subtotal' => (float) $e->subtotal, 'gst_amount' => (float) $e->gst_amount, 'discount' => (float) $e->discount, 'total' => (float) $e->total,
             'valid_until' => optional($e->valid_until)->toDateString(), 'notes' => $e->notes, 'terms' => $e->terms, 'rejected_at' => optional($e->rejected_at)->toDateString(), 'reject_reason' => $e->reject_reason, 'sent_at' => optional($e->sent_at)->toDateTimeString(), 'created_at' => optional($e->created_at)->toDateString(),
             'items' => $e->items->map(fn ($i) => ['kind' => $i->kind, 'name' => $i->name, 'product_id' => $i->product_id, 'qty' => (float) $i->qty, 'unit' => $i->unit, 'rate' => (float) $i->rate, 'amount' => (float) $i->amount])->values(),

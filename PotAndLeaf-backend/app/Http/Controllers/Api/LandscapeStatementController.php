@@ -274,7 +274,13 @@ class LandscapeStatementController extends Controller
             }
             $p = filled($site['project_id'] ?? null) ? LandscapeProject::query()->forCompany($st->company_id)->find($site['project_id']) : null;
             $who = $p ? trim("{$p->project_no} {$p->title}".($p->customer_name ? " ({$p->customer_name})" : '')) : ('Site '.($site['party_name'] ?: 'without a project'));
-            $parts = array_filter([$wages > 0 ? 'wages ₹'.number_format($wages, 2) : null, $cash > 0 ? 'cash payments ₹'.number_format($cash, 2) : null, $material > 0 ? 'materials ₹'.number_format($material, 2) : null]);
+            $names = fn (string $key, string $amt) => collect($site[$key] ?? [])->filter(fn ($r) => (float) ($r[$amt] ?? 0) > 0)
+                ->map(fn ($r) => trim((string) ($r['name'] ?? 'item')).' '.number_format((float) $r[$amt], 2))->implode(', ');
+            $parts = array_filter([
+                $wages > 0 ? 'wages ₹'.number_format($wages, 2).' ('.$names('workers', 'wage').')' : null,
+                $cash > 0 ? 'cash payments ₹'.number_format($cash, 2).' ('.$names('payments', 'amount').')' : null,
+                $material > 0 ? 'materials ₹'.number_format($material, 2).' ('.$names('materials', 'amount').')' : null,
+            ]);
             $v = $books->post($st->company_id, [
                 'voucher_type' => 'cash_payment', 'voucher_date' => $st->statement_date->toDateString(), 'amount' => $total,
                 'counterpart_account_id' => $account->id,

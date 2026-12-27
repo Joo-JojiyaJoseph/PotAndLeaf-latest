@@ -226,6 +226,8 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
 
         Route::get('accounting/cash-transfers', [\App\Http\Controllers\Api\CashTransferController::class, 'index']);
         Route::post('accounting/cash-transfers', [\App\Http\Controllers\Api\CashTransferController::class, 'store']);
+        Route::post('accounting/cash-transfers/{group}/accept', [\App\Http\Controllers\Api\CashTransferController::class, 'accept']);
+        Route::post('accounting/cash-transfers/{group}/reject', [\App\Http\Controllers\Api\CashTransferController::class, 'reject']);
         Route::delete('accounting/cash-transfers/{group}', [\App\Http\Controllers\Api\CashTransferController::class, 'destroy']);
         Route::get('accounting/form-data', [AccountingController::class, 'formData']);
         Route::get('accounting/cash-book', [AccountingController::class, 'cashBook']);

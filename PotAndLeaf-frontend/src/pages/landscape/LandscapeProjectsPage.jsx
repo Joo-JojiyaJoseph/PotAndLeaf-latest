@@ -4,6 +4,7 @@ import { CheckBadgeIcon, ClipboardDocumentListIcon, DocumentTextIcon, FlagIcon, 
 import { Link } from 'react-router-dom';
 import api, { withCompany } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
+import { shrinkImage } from '../../lib/shrinkImage';
 import { useToast } from '../../lib/toast';
 import { useConfirm } from '../../lib/confirm';
 import { apiMessage } from '../../lib/formErrors';
@@ -13,6 +14,7 @@ import Pagination from '../../components/Pagination';
 import { classNames, formatCurrency, formatDate } from '../../lib/format';
 import { formatArea } from '../../lib/area';
 import { AreaField, PettyCashCard } from './LandscapeExtras';
+import CashTransferPanel from '../accounting/CashTransferPanel';
 import { BarTitle, TONES, Tile } from './LandscapeUi';
 
 const STATUS_LABEL = { enquiry: 'Enquiry', quoted: 'Quoted', approved: 'Approved', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
@@ -21,7 +23,7 @@ const FLOW = [['enquiry', 'Enquiry'], ['quoted', 'Quoted'], ['approved', 'Approv
 const FLOW_ICON = { enquiry: ClipboardDocumentListIcon, quoted: DocumentTextIcon, approved: CheckBadgeIcon, in_progress: WrenchScrewdriverIcon, completed: FlagIcon };
 const FLOW_FILL = ['#DCE8B5', '#C3D587', '#A6BE5A', '#8EA53F', '#647A24'];
 const FLOW_TONE = { enquiry: 'blue', quoted: 'amber', approved: 'violet', in_progress: 'green', completed: 'green' };
-const blank = () => ({ title: '', location_id: '', customer_id: '', customer_name: '', customer_phone: '', service_type: 'outdoor_landscaping', site_address: '', site_area_sqft: '', visit_date: '', start_date: '', end_date: '', quoted_amount: '', advance_received: '', status: 'enquiry', notes: '', lead_source: '', plan_type: 'none', requirements: '', items_needed: '' });
+const blank = () => ({ title: '', location_id: '', customer_id: '', customer_name: '', customer_phone: '', service_type: 'outdoor_landscaping', site_address: '', site_area_sqft: '', visit_date: '', notes: '', lead_source: '', plan_type: 'none', requirements: '', items_needed: '' });
 
 /** Landscaping jobs of the company's landscape division(s). */
 export default function LandscapeProjectsPage() {
@@ -36,6 +38,7 @@ export default function LandscapeProjectsPage() {
   const [editingId, setEditingId] = useState(null);
   const [errors, setErrors] = useState({});
   const [pettyOpen, setPettyOpen] = useState(false);
+  const [fundsOpen, setFundsOpen] = useState(false);
   const [quick, setQuick] = useState(null);   // quick-add customer: { name, phone, error }
 
   // HO sees the landscape branches of every company; customers come from the chosen branch's company.
@@ -63,18 +66,33 @@ export default function LandscapeProjectsPage() {
   const rows = listQ.data?.data ?? [];
   const sum = listQ.data?.summary ?? {};
 
+  const [planFiles, setPlanFiles] = useState([]);   // 2D / 3D pictures picked while making the enquiry
+  const [original, setOriginal] = useState(null);
   const saveM = useMutation({
-    mutationFn: (f) => {
-      const body = {
+    mutationFn: async (f) => {
+      const all = {
         ...f,
-        site_area_sqft: f.site_area_sqft === '' ? null : Number(f.site_area_sqft),
-        quoted_amount: Number(f.quoted_amount) || 0, advance_received: Number(f.advance_received) || 0,
-        customer_id: f.customer_id || null, visit_date: f.visit_date || null, start_date: f.start_date || null, end_date: f.end_date || null,
+        site_area_sqft: f.site_area_sqft === '' || f.site_area_sqft == null ? null : Number(f.site_area_sqft),
+        customer_id: f.customer_id || null, visit_date: f.visit_date || null,
       };
-      return editingId ? api.put(`/landscape/projects/${editingId}`, body) : api.post('/landscape/projects', body);
+      // Editing sends only what was changed, so the area, plan or amounts are never rewritten by accident.
+      let body = all;
+      if (editingId && original) {
+        body = Object.fromEntries(Object.entries(all).filter(([k, v]) => String(v ?? '') !== String(original[k] ?? '')));
+        if (Object.keys(body).length === 0) return { data: { message: 'Nothing was changed.', data: { id: editingId } } };
+      }
+      const res = editingId ? await api.put(`/landscape/projects/${editingId}`, body) : await api.post('/landscape/projects', body);
+      const newId = res?.data?.data?.id;
+      if (!editingId && newId) {
+        for (const file of planFiles) {
+          const fd = new FormData(); fd.append('file', await shrinkImage(file));
+          try { await api.post(`/landscape/projects/${newId}/plan-files`, fd, { headers: { 'Content-Type': 'multipart/form-data' } }); } catch { toast.error(`Picture ${file.name} could not be saved. Add it again from the project.`); }
+        }
+      }
+      return res;
     },
     onSuccess: (res) => {
-      setStatus(''); setPage(1);
+      setStatus(''); setPage(1); setPlanFiles([]);
       queryClient.invalidateQueries({ queryKey: ['landscape'] }); toast.success(res?.data?.message || 'Saved.'); setForm(null); setQuick(null);
     },
     onError: (e) => { setErrors(e.response?.data?.errors ?? {}); toast.error(apiMessage(e, 'Could not save.')); },
@@ -95,10 +113,11 @@ export default function LandscapeProjectsPage() {
     onError: (e) => toast.error(apiMessage(e, 'Could not delete.')),
   });
 
-  const openNew = () => { setErrors({}); setEditingId(null); setForm({ ...blank(), location_id: fd?.divisions?.[0]?.id ?? '' }); setCustCo(fd?.divisions?.[0]?.company_id ?? ''); };
+  const openNew = () => { setErrors({}); setEditingId(null); setOriginal(null); setPlanFiles([]); setForm({ ...blank(), location_id: fd?.divisions?.[0]?.id ?? '' }); setCustCo(fd?.divisions?.[0]?.company_id ?? ''); };
   const openEdit = (p) => {
     setErrors({}); setEditingId(p.id); setCustCo(coOf(p.location_id));
-    setForm({ ...blank(), ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v ?? ''])) });
+    const f = { ...blank(), ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v ?? ''])) };
+    setOriginal(f); setPlanFiles([]); setForm(f);
   };
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const pickCustomer = (e) => {
@@ -120,6 +139,7 @@ export default function LandscapeProjectsPage() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+          {!noDivision && can('accounts.view') && <button type="button" onClick={() => setFundsOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl border border-white/40 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/20"><BanknotesIcon className="size-4" /> Branch funds</button>}
           {!noDivision && <button type="button" onClick={() => setPettyOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl border border-white/40 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/20"><BanknotesIcon className="size-4" /> Petty cash</button>}
           {!noDivision && can('landscape.manage') && <button type="button" onClick={openNew} className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[#54681D] shadow hover:bg-[#F4F8E8]"><PlusIcon className="size-4" /> New Project</button>}
           </div>
@@ -217,6 +237,11 @@ export default function LandscapeProjectsPage() {
         <div className="mt-2"><Pagination meta={listQ.data?.meta} onPage={setPage} /></div>
       </Card>
 
+      <Modal open={fundsOpen} onClose={() => setFundsOpen(false)} title="Funds sent to branches" size="xl">
+        <p className="mb-3 text-sm text-muted">Allocate cash from the office to a branch for expenses. The branch accepts it, and then it shows in that branch&apos;s cash book. Cash given to staff for a project comes out of the branch cash book from <b>Petty cash</b>.</p>
+        <CashTransferPanel companyParams={companyParams} />
+      </Modal>
+
       <Modal open={pettyOpen} onClose={() => setPettyOpen(false)} title="Petty cash for projects" size="xl">
         <PettyCashCard staff={fd?.staff ?? []} canManage={can('landscape.manage')} bare />
       </Modal>
@@ -227,9 +252,11 @@ export default function LandscapeProjectsPage() {
         {form && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Project title" required error={err('title')} className="sm:col-span-2"><Input value={form.title} onChange={set('title')} placeholder="e.g. Terrace garden — Mr. Nair" /></Field>
-            <Field label="Landscape division" required error={err('location_id')}>
-              <Select value={form.location_id} onChange={(e) => { set('location_id')(e); setCustCo(coOf(e.target.value)); }}>{(fd?.divisions ?? []).map((d) => <option key={d.id} value={d.id}>{divLabel(d)}</option>)}</Select>
-            </Field>
+            {(fd?.divisions?.length ?? 0) > 1 && (
+              <Field label="Landscape branch" required error={err('location_id')}>
+                <Select value={form.location_id} onChange={(e) => { set('location_id')(e); setCustCo(coOf(e.target.value)); }}>{(fd?.divisions ?? []).map((d) => <option key={d.id} value={d.id}>{divLabel(d)}</option>)}</Select>
+              </Field>
+            )}
             <Field label="Service" required error={err('service_type')}>
               <Select value={form.service_type} onChange={set('service_type')}>{(fd?.services ?? []).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</Select>
             </Field>
@@ -262,13 +289,14 @@ export default function LandscapeProjectsPage() {
             <Field label="What the customer wants (requirements)" error={err('requirements')} className="sm:col-span-2"><Textarea rows={2} value={form.requirements} onChange={set('requirements')} placeholder="For example: party lawn for 100 guests, walkway, seating corner…" /></Field>
             <Field label="Plants / items asked for" error={err('items_needed')} className="sm:col-span-2"><Textarea rows={2} value={form.items_needed} onChange={set('items_needed')} placeholder="For example: 10 roses, 10 ixora, 10 mango trees, pebbles…" /></Field>
             <Field label="Site visit date" error={err('visit_date')}><Input type="date" value={form.visit_date} onChange={set('visit_date')} /></Field>
-            <Field label="Status" required error={err('status')}>
-              <Select value={form.status} onChange={set('status')}>{Object.entries(STATUS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+            <Field label="2D / 3D plan pictures (optional)" className="sm:col-span-2" error={err('plan_files')}>
+              <label className="flex cursor-pointer flex-wrap items-center gap-2 rounded-xl border border-dashed border-leaf/50 px-3 py-2 text-sm text-leaf hover:bg-leaf-soft">
+                <PlusIcon className="size-4" /> {planFiles.length ? `${planFiles.length} file${planFiles.length > 1 ? 's' : ''} picked` : 'Pick pictures or PDF'}
+                <input type="file" multiple accept="image/*,application/pdf" className="hidden" disabled={Boolean(editingId)} onChange={(e) => { setPlanFiles([...planFiles, ...Array.from(e.target.files ?? [])]); e.target.value = ''; }} />
+              </label>
+              {planFiles.length > 0 && <ul className="mt-1 flex flex-wrap gap-2 text-xs text-muted">{planFiles.map((f, i) => <li key={i} className="flex items-center gap-1 rounded-lg border border-line px-2 py-1">{f.name}<button type="button" aria-label="Remove" className="hover:text-danger" onClick={() => setPlanFiles(planFiles.filter((_, k) => k !== i))}>×</button></li>)}</ul>}
+              {editingId && <p className="mt-1 text-xs text-muted">To add pictures to this enquiry, open the project and use Enquiry details.</p>}
             </Field>
-            <Field label="Work starts" error={err('start_date')}><Input type="date" value={form.start_date} onChange={set('start_date')} /></Field>
-            <Field label="Work ends" error={err('end_date')}><Input type="date" value={form.end_date} onChange={set('end_date')} /></Field>
-            <Field label="Quoted amount (₹)" error={err('quoted_amount')}><Input type="number" step="0.01" min="0" value={form.quoted_amount} onChange={set('quoted_amount')} /></Field>
-            <Field label="Advance received (₹)" error={err('advance_received')}><Input type="number" step="0.01" min="0" value={form.advance_received} onChange={set('advance_received')} /></Field>
             <Field label="Notes" error={err('notes')} className="sm:col-span-2"><Textarea rows={3} value={form.notes} onChange={set('notes')} placeholder="Plants, design ideas, special instructions…" /></Field>
           </div>
         )}

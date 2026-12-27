@@ -12,7 +12,8 @@ import { classNames, formatCurrency, formatDate, todayISO } from '../../lib/form
 import { estimateFigures } from '../../lib/landscapeCalc';
 import { printLandscapeEstimate, printLandscapeFinalBill, printLandscapeReport, printLandscapeWorkOrder } from '../../lib/landscapePrint';
 import { formatArea } from '../../lib/area';
-import { AreaField, FinalBillFields, PaymentsCard, ProjectDayPanel, SignCard } from './LandscapeExtras';
+import { shrinkImage } from '../../lib/shrinkImage';
+import { AmountRows, AreaField, FinalBillFields, PaymentsCard, ProjectDayPanel, SignCard, billLinesOf } from './LandscapeExtras';
 import { BarTitle, Empty, Panel, SumRow, TONES } from './LandscapeUi';
 
 const STATUS_LABEL = { enquiry: 'Enquiry', quoted: 'Quoted', approved: 'Approved', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
@@ -31,7 +32,7 @@ const TAB_INFO = {
   report: [ChartBarIcon, 'Profit & commission', 'Cost, profit and staff commission'],
 };
 const blankLine = (kind = 'plant') => ({ kind, product_id: '', name: '', qty: '', unit: 'nos', rate: '' });
-const blankEstimate = (p) => ({ area_sqft: p?.site_area_sqft ?? '', rate_per_sqft: '', planting_cost: '', service_charge: '', other_charge: '', gst_percent: '', discount: '', valid_until: '', notes: '', terms: p?.default_quotation_terms ?? '', items: [blankLine()] });
+const blankEstimate = (p) => ({ area_sqft: p?.current_area_sqft ?? p?.site_area_sqft ?? '', rate_per_sqft: '', planting_cost: '', service_charge: '', other_charge: '', extra_charges: [], gst_percent: '', discount: '', valid_until: '', notes: '', terms: p?.default_quotation_terms ?? '', items: [blankLine()] });
 
 export default function LandscapeProjectDetail() {
   const { id } = useParams();
@@ -51,7 +52,11 @@ export default function LandscapeProjectDetail() {
   const approveM = act((eid) => api.post(`/landscape/estimates/${eid}/approve`));
   const delEstM = act((eid) => api.delete(`/landscape/estimates/${eid}`));
   const startM = act(() => api.post(`/landscape/projects/${id}/start`));
-  const completeM = act(({ note, bill }) => api.post(`/landscape/projects/${id}/complete`, { completion_note: note || null, extra_amount: Number(bill?.extra_amount) || 0, extra_note: bill?.extra_note || null, final_discount: Number(bill?.final_discount) || 0 }));
+  const completeM = act(({ note, bill, details }) => api.post(`/landscape/projects/${id}/complete`, {
+    completion_note: note || null,
+    completion_details: details ?? undefined,
+    bill_lines: (bill?.bill_lines ?? []).filter((l) => Number(l.amount) > 0).map((l) => ({ kind: l.kind, label: l.label, amount: Number(l.amount) })),
+  }));
   const delEntryM = act((eid) => api.delete(`/landscape/entries/${eid}`));
   const delComM = act((cid) => api.delete(`/landscape/commissions/${cid}`));
   const payComM = act((cid) => api.post(`/landscape/commissions/${cid}/pay`));
@@ -100,7 +105,7 @@ export default function LandscapeProjectDetail() {
 
       <Card className="p-1.5">
         <div className="flex gap-1 overflow-x-auto">
-          {TABS.filter(([k]) => k !== 'payments' || p.approved_estimate_id).map(([k, l]) => {
+          {TABS.map(([k, l]) => {
             const Icon = TAB_INFO[k][0];
             const count = k === 'estimate' ? (d.estimates ?? []).filter((e) => e.status !== 'superseded').length : k === 'payments' ? (d.payments ?? []).filter((x) => x.status !== 'cancelled').length : k === 'work' ? new Set((d.entries ?? []).map((e) => e.work_date)).size : 0;
             return (
@@ -124,7 +129,7 @@ export default function LandscapeProjectDetail() {
             <Card className="p-4">
               <div className="mb-3 text-sm font-semibold">Project summary</div>
               <dl className="divide-y divide-line/60 text-sm">
-                <div className="flex justify-between py-2"><dt className="text-muted">Site area</dt><dd className="font-medium">{p.site_area_sqft ? formatArea(p.site_area_sqft) : '—'}</dd></div>
+                <div className="flex justify-between py-2"><dt className="text-muted">Site area</dt><dd className="font-medium">{(p.current_area_sqft ?? p.site_area_sqft) ? formatArea(p.current_area_sqft ?? p.site_area_sqft) : '—'}</dd></div>
                 <div className="flex justify-between py-2"><dt className="text-muted">Customer</dt><dd className="text-right font-medium">{p.customer_name || '—'}{p.customer_phone ? <span className="block text-xs font-normal text-muted">{p.customer_phone}</span> : null}</dd></div>
                 <div className="flex justify-between py-2"><dt className="text-muted">Service</dt><dd className="font-medium">{p.service}</dd></div>
                 <div className="flex justify-between py-2"><dt className="text-muted">Branch</dt><dd className="font-medium">{p.location}</dd></div>
@@ -160,29 +165,16 @@ export default function LandscapeProjectDetail() {
           <SignCard d={d} put={put} fail={fail} />
           {p.status === 'completed' && <FinalBill d={d} ctx={ctx} />}
           {['approved', 'in_progress'].includes(p.status) && <ProjectDayPanel projectId={p.id} />}
-          <DailyTab finishOpen={finishOpen} setFinishOpen={setFinishOpen} d={d} onDelete={(e) => delEntryM.mutate(e.id)} onComplete={(note, bill) => completeM.mutate({ note, bill })} put={put} fail={fail} ctx={ctx} />
+          <DailyTab finishOpen={finishOpen} setFinishOpen={setFinishOpen} d={d} onDelete={(e) => delEntryM.mutate(e.id)} onComplete={(note, bill, details) => completeM.mutate({ note, bill, details })} put={put} fail={fail} ctx={ctx} />
         </div>
       )}
-      {tab === 'payments' && p.approved_estimate_id && <div className="grid items-start gap-4 xl:grid-cols-3"><div className="xl:col-span-2"><PaymentsCard d={d} put={put} fail={fail} ctx={ctx} /></div><PaySummary d={d} live={live} /></div>}
+      {tab === 'payments' && <div className="grid items-start gap-4 xl:grid-cols-3"><div className="xl:col-span-2"><PaymentsCard d={d} put={put} fail={fail} ctx={ctx} /></div><PaySummary d={d} live={live} /></div>}
       {tab === 'report' && <ReportTab d={d} id={id} put={put} fail={fail} ctx={ctx} onDeleteCom={(c) => delComM.mutate(c.id)} onPay={(c) => payComM.mutate(c.id)} />}
     </div>
   );
 }
 
 /** What the customer asked for at the enquiry, with the 2D / 3D plan pictures. */
-/** Big phone photos are shrunk before upload (max 1800 px, JPEG) so they never hit the server's size limit. PDFs and small files go as they are. */
-async function shrinkImage(file) {
-  if (!file.type.startsWith('image/') || file.size < 1_000_000) return file;
-  try {
-    const bmp = await createImageBitmap(file);
-    const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement('canvas');
-    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
-    return blob ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
-  } catch { return file; }
-}
 
 function EnquiryCard({ d, id, put, fail, closed }) {
   const p = d.project;
@@ -215,13 +207,19 @@ function EnquiryCard({ d, id, put, fail, closed }) {
       </div>
       <div className="mt-3">
         <div className="microlabel mb-1 text-faint">Plan pictures (2D / 3D) and files</div>
-        <div className="flex flex-wrap gap-2">
-          {files.map((f) => (
-            <div key={f.path} className="flex items-center gap-2 rounded-lg border border-line px-2 py-1 text-xs">
-              <a href={f.url} target="_blank" rel="noreferrer" className="max-w-[200px] truncate text-leaf hover:underline">{f.name}</a>
-              {d.can.manage && !closed && <button type="button" aria-label="Remove file" className="text-muted hover:text-danger" disabled={removeM.isPending} onClick={() => removeM.mutate(f.path)}>×</button>}
-            </div>
-          ))}
+        <div className="flex flex-wrap gap-3">
+          {files.map((f) => {
+            const isImg = /\.(jpe?g|png|webp|gif)$/i.test(f.name || f.path || '');
+            return (
+              <div key={f.path} className="group relative w-32 overflow-hidden rounded-xl border border-line bg-paper text-xs">
+                <a href={f.url} target="_blank" rel="noreferrer" title={f.name} className="block">
+                  {isImg ? <img src={f.url} alt={f.name} className="h-24 w-full object-cover" loading="lazy" /> : <span className="flex h-24 items-center justify-center text-2xl text-muted">PDF</span>}
+                  <span className="block truncate px-2 py-1 text-leaf">{f.name}</span>
+                </a>
+                {d.can.manage && !closed && <button type="button" aria-label="Remove file" className="absolute right-1 top-1 rounded-full bg-white/90 px-1.5 text-muted shadow hover:text-danger" disabled={removeM.isPending} onClick={() => removeM.mutate(f.path)}>×</button>}
+              </div>
+            );
+          })}
           {!files.length && <span className="text-xs text-muted">None added yet.</span>}
         </div>
         {d.can.manage && !closed && (
@@ -437,7 +435,7 @@ function EstimateTab({ newSignal, d, id, closed, locked, put, fail, ctx, onSend,
   const older = (d.estimates ?? []).filter((e) => e.status === 'superseded');
 
   const openNew = () => { setErrors({}); setEditing(ests[0]?.id ?? null); setForm(ests[0] ? fromEstimate(ests[0], d.project) : blankEstimate(d.project)); };
-  const fromEstimate = (e, p) => ({ ...blankEstimate(p), ...Object.fromEntries(['area_sqft', 'rate_per_sqft', 'planting_cost', 'service_charge', 'other_charge', 'gst_percent', 'discount', 'valid_until', 'notes', 'terms'].map((k) => [k, e[k] ?? ''])), terms: e.terms || p?.default_quotation_terms || '', items: e.items.length ? e.items.map((i) => ({ kind: i.kind, product_id: i.product_id ?? '', name: i.name, qty: i.qty, unit: i.unit ?? '', rate: i.rate })) : [blankLine()] });
+  const fromEstimate = (e, p) => ({ ...blankEstimate(p), ...Object.fromEntries(['area_sqft', 'rate_per_sqft', 'planting_cost', 'service_charge', 'other_charge', 'gst_percent', 'discount', 'valid_until', 'notes', 'terms'].map((k) => [k, e[k] ?? ''])), terms: e.terms || p?.default_quotation_terms || '', extra_charges: (e.extra_charges ?? []).length ? e.extra_charges.map((x) => ({ label: x.label, amount: x.amount })) : (Number(e.other_charge) > 0 ? [{ label: 'Other charges', amount: e.other_charge }] : []), items: e.items.length ? e.items.map((i) => ({ kind: i.kind, product_id: i.product_id ?? '', name: i.name, qty: i.qty, unit: i.unit ?? '', rate: i.rate })) : [blankLine()] });
   const openEdit = (e) => { setErrors({}); setEditing(e.id); setForm(fromEstimate(e, d.project)); };
 
   // Open the form only when "Make quotation" is pressed while this tab is showing, never just because the tab was opened.
@@ -446,7 +444,7 @@ function EstimateTab({ newSignal, d, id, closed, locked, put, fail, ctx, onSend,
 
   const saveM = useMutation({
     mutationFn: (f) => {
-      const body = { ...f, items: f.items.filter((i) => i.name.trim()).map((i) => ({ ...i, product_id: i.product_id || null, unit: i.unit || null })), valid_until: f.valid_until || null };
+      const body = { ...f, extra_charges: (f.extra_charges ?? []).filter((x) => Number(x.amount) > 0).map((x) => ({ label: x.label, amount: Number(x.amount) })), items: f.items.filter((i) => i.name.trim()).map((i) => ({ ...i, product_id: i.product_id || null, unit: i.unit || null })), valid_until: f.valid_until || null };
       return editing ? api.put(`/landscape/estimates/${editing}`, body) : api.post(`/landscape/projects/${id}/estimates`, body);
     },
     onSuccess: (res) => { put(res); setForm(null); },
@@ -526,7 +524,7 @@ function EstimateBreakdown({ e, stack }) {
               {e.items.map((i, k) => line(k, i.name, null, `${i.qty}${i.unit ? ` ${i.unit}` : ''}`, i.rate, i.amount, i.kind))}
               {e.planting_cost > 0 && line('plant', 'Planting cost', null, null, null, e.planting_cost)}
               {e.service_charge > 0 && line('service', 'Service charge', null, null, null, e.service_charge)}
-              {e.other_charge > 0 && line('other', 'Other charges', null, null, null, e.other_charge)}
+              {(e.extra_charges ?? []).length > 0 ? e.extra_charges.map((x, k) => line(`extra${k}`, x.label, null, null, null, x.amount)) : e.other_charge > 0 && line('other', 'Other charges', null, null, null, e.other_charge)}
             </tbody>
           </table>
         </div>
@@ -598,14 +596,18 @@ function EstimateModal({ form, setForm, errors, saving, title, onSave }) {
             <p className="mt-1 text-xs text-muted">{f.plantCount} plants · plant cost {formatCurrency(f.plantCost)}</p>
           </div>
 
-          <details open={Boolean(Number(form.planting_cost) || Number(form.service_charge) || Number(form.other_charge) || Number(form.gst_percent))} className="rounded-xl border border-line/70 p-3">
+          <details open={Boolean(Number(form.planting_cost) || Number(form.service_charge) || (form.extra_charges ?? []).length || Number(form.gst_percent))} className="rounded-xl border border-line/70 p-3">
             <summary className="cursor-pointer text-sm font-semibold">Planting, service &amp; other charges, GST <span className="font-normal text-muted">(optional)</span></summary>
             <div className="mt-3">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Field label="Planting cost (₹)" error={err('planting_cost')}><Input type="number" min="0" step="0.01" value={form.planting_cost} onChange={set('planting_cost')} /></Field>
             <Field label="Service charge (₹)" error={err('service_charge')}><Input type="number" min="0" step="0.01" value={form.service_charge} onChange={set('service_charge')} /></Field>
-            <Field label="Other charges (₹)" error={err('other_charge')}><Input type="number" min="0" step="0.01" value={form.other_charge} onChange={set('other_charge')} /></Field>
             <Field label="GST %" error={err('gst_percent')}><Input type="number" min="0" max="50" step="0.01" value={form.gst_percent} onChange={set('gst_percent')} /></Field>
+          </div>
+          <div className="mt-3 rounded-xl border border-line/70 bg-paper/40 p-3">
+            <div className="mb-1 text-sm font-semibold">Additional expenses <span className="font-normal text-muted">(site visit, transport, permit, anything else the customer pays)</span></div>
+            <AmountRows rows={form.extra_charges ?? []} onChange={(extra_charges) => setForm({ ...form, extra_charges })} placeholder="Expense name" addLabel="+ Add an expense" empty="None added." />
+            {(form.extra_charges ?? []).length > 0 && <div className="mt-1 text-right text-xs text-muted">Additional expenses total <b className="tnum">{formatCurrency((form.extra_charges ?? []).reduce((t, x) => t + (Number(x.amount) || 0), 0))}</b></div>}
           </div>
 
             </div>
@@ -680,7 +682,8 @@ function OrderTab({ d, id, approved, put, fail, ctx, onStart }) {
 // Entered once, on the Daily work sheet (all sites of the day). This tab shows what it brought to this job.
 function DailyTab({ finishOpen, setFinishOpen, d, onDelete, onComplete, put, fail, ctx }) {
   const p = d.project;
-  const [bill, setBill] = useState({ extra_amount: p.extra_amount || '', extra_note: p.extra_note || '', final_discount: p.final_discount || '' });
+  const [bill, setBill] = useState({ bill_lines: billLinesOf(p) });
+  const [details, setDetails] = useState({ done_on: todayISO(), handed_to: p.customer_name || '', remarks: '', final_area_sqft: '' });
   const confirm = useConfirm();
   const [doneNote, setDoneNote] = useState(null);
   const done = finishOpen ? (doneNote ?? '') : null;
@@ -779,11 +782,25 @@ function DailyTab({ finishOpen, setFinishOpen, d, onDelete, onComplete, put, fai
           </div>
         </div>
       )}
-      <Modal open={done !== null} onClose={() => setDone(null)} title="Finish this work?"
-        footer={<><Button variant="ghost" size="sm" onClick={() => setDone(null)}>Not yet</Button><Button size="sm" onClick={() => { onComplete(done, bill); setDone(null); }}>Complete the work</Button></>}>
-        <p className="mb-3 text-sm text-muted">After this, the report is final and no more daily work can be added to this job.</p>
-        <Field label="Completion note (optional)"><Textarea rows={3} value={done ?? ''} onChange={(e) => setDone(e.target.value)} /></Field>
-        <FinalBillFields value={bill} onChange={setBill} report={d.report} />
+      <Modal open={done !== null} onClose={() => setDone(null)} title="Finish this work" size="lg"
+        footer={<><Button variant="ghost" size="sm" onClick={() => setDone(null)}>Not yet</Button><Button size="sm" disabled={!(done ?? '').trim()} onClick={() => { onComplete(done, bill, details); setDone(null); }}>Complete the work</Button></>}>
+        <div className="space-y-4">
+          <p className="rounded-lg bg-[#F4F8E8] p-3 text-sm text-[#3F4F16]">After this the report is final and no more daily work can be added. The work details and the profit statement go to the GM and MD on WhatsApp, and the final bill goes to the customer.</p>
+          <section className="space-y-3 rounded-xl border border-line p-3">
+            <div className="text-sm font-semibold">1. Work completed</div>
+            <Field label="What was completed" required><Textarea rows={3} value={done ?? ''} onChange={(e) => setDone(e.target.value)} placeholder="For example: terrace garden finished, 40 plants placed, drip line and lighting fitted" /></Field>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Completed on"><Input type="date" value={details.done_on} onChange={(e) => setDetails({ ...details, done_on: e.target.value })} /></Field>
+              <Field label="Handed over to"><Input value={details.handed_to} onChange={(e) => setDetails({ ...details, handed_to: e.target.value })} placeholder="Customer or site person" /></Field>
+              <Field label="Final measured area (sq ft, only if it was measured again)"><Input type="number" min="0" step="0.01" value={details.final_area_sqft} onChange={(e) => setDetails({ ...details, final_area_sqft: e.target.value })} placeholder={d.project.current_area_sqft ? `Now ${d.project.current_area_sqft}` : ''} /></Field>
+              <Field label="Remarks (optional)"><Input value={details.remarks} onChange={(e) => setDetails({ ...details, remarks: e.target.value })} placeholder="Customer feedback, pending items" /></Field>
+            </div>
+          </section>
+          <section className="rounded-xl border border-line p-3">
+            <div className="text-sm font-semibold">2. Final bill</div>
+            <FinalBillFields value={bill} onChange={setBill} report={d.report} />
+          </section>
+        </div>
       </Modal>
     </div>
   );

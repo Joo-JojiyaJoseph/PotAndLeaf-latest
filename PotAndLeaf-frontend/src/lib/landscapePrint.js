@@ -36,10 +36,10 @@ function sums(e) {
   const rows = [];
   if (e.area_sqft && e.rate_per_sqft) rows.push([`Work charge — ${formatArea(e.area_sqft)} × ${money(e.rate_per_sqft)} per sq ft`, e.area_sqft * e.rate_per_sqft]);
   const lines = (e.items ?? []).map((i) => `<tr><td>${esc(i.name)} <span class="muted">(${esc(i.kind)})</span></td><td class="r">${i.qty}${i.unit ? ` ${esc(i.unit)}` : ''}</td><td class="r">${money(i.rate)}</td><td class="r">${money(i.amount)}</td></tr>`).join('');
-  const extra = [['Planting cost', e.planting_cost], ['Service charge', e.service_charge], ['Other charges', e.other_charge]].filter(([, v]) => Number(v) > 0);
+  const extra = [['Planting cost', e.planting_cost], ['Service charge', e.service_charge], ...((e.extra_charges ?? []).length ? e.extra_charges.map((x) => [x.label, x.amount]) : [['Other charges', e.other_charge]])].filter(([, v]) => Number(v) > 0);
   return `<table><thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>
     ${rows.map(([l, v]) => `<tr><td>${esc(l)}</td><td></td><td></td><td class="r">${money(v)}</td></tr>`).join('')}${lines}
-    ${extra.map(([l, v]) => `<tr><td>${l}</td><td></td><td></td><td class="r">${money(v)}</td></tr>`).join('')}</tbody></table>
+    ${extra.map(([l, v]) => `<tr><td>${esc(l)}</td><td></td><td></td><td class="r">${money(v)}</td></tr>`).join('')}</tbody></table>
   <table class="tot" style="width:300px;margin-left:auto"><tr><td>Subtotal</td><td class="r">${money(e.subtotal)}</td></tr>
     ${e.gst_amount > 0 ? `<tr><td>GST ${e.gst_percent}%</td><td class="r">${money(e.gst_amount)}</td></tr>` : ''}
     ${e.discount > 0 ? `<tr><td>Discount</td><td class="r">−${money(e.discount)}</td></tr>` : ''}
@@ -138,8 +138,8 @@ export function printLandscapeFinalBill({ company, project, estimate: e, report:
   ${client(project)}
   <table class="tot" style="width:100%"><tr><td>Work as agreed — ${esc(e?.estimate_no ?? '')}</td><td class="r">${money(r.original_value ?? r.contract_value)}</td></tr>
   ${ch ? `<tr><td colspan="2"><b>Changes made during the work</b><table style="margin-top:4px"><tbody>${ch}</tbody></table></td></tr>` : ''}
-  ${line(`Extra amount${project.extra_note ? ` — ${esc(project.extra_note)}` : ''}`, r.extra_amount, '+')}
-  ${line('Discount', r.final_discount, '−')}${line('Plants returned', r.returns_value, '−')}
+  ${(project.bill_lines ?? []).length ? project.bill_lines.map((l) => line(esc(l.label), l.amount, l.kind === 'less' ? '−' : '+')).join('') : `${line(`Extra amount${project.extra_note ? ` — ${esc(project.extra_note)}` : ''}`, r.extra_amount, '+')}
+  ${line('Discount', r.final_discount, '−')}`}${line('Plants returned', r.returns_value, '−')}
   <tr class="grand"><td>Total</td><td class="r">${money(r.contract_value)}</td></tr>
   ${pay ? `<tr><td colspan="2"><b>Payments received</b><table style="margin-top:4px"><tbody>${pay}</tbody></table></td></tr>` : ''}
   <tr><td>Received so far</td><td class="r">${money(r.advance_received)}</td></tr>
@@ -169,7 +169,8 @@ export function printCashHandoverSlip({ company, transfer: t }) {
   <div class="box"><div class="muted">CASH RECEIVED AT (TO)</div><b style="font-size:15px">${esc(t.to || '—')}</b></div></div>
   <table><thead><tr><th>Details</th><th class="r">Amount</th></tr></thead><tbody>
   <tr><td>Cash handed over from <b>${esc(t.from || '')}</b> to <b>${esc(t.to || '')}</b>${words ? `<div class="muted">${esc(words)}</div>` : ''}</td><td class="r"><b>${money(t.amount)}</b></td></tr></tbody></table>
-  ${t.status === 'cancelled' ? '<div class="box" style="color:#b00020"><b>This transfer is cancelled. Do not accept this slip.</b></div>' : ''}
+  ${t.status === 'cancelled' || t.status === 'rejected' ? `<div class="box" style="color:#b00020"><b>This transfer is ${t.status === 'rejected' ? 'refused' : 'cancelled'}. Do not accept this slip.</b></div>` : ''}
+  ${t.status === 'pending' ? '<div class="box" style="color:#8a6100"><b>Waiting for the receiving branch to accept. The cash enters its cash book only after it accepts.</b></div>' : ''}
   <p class="muted" style="margin-top:10px">The amount is taken out of the ${esc(t.from || 'sending')} cash book and added to the ${esc(t.to || 'receiving')} cash book.</p>
   <div class="sign"><div>Handed over by<br><span class="muted">${esc(t.from || '')}</span></div><div>Received by<br><span class="muted">${esc(t.to || '')}</span></div></div>`);
 }

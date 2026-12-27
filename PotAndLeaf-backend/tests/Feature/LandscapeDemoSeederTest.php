@@ -57,9 +57,11 @@ it('records a brand-new plant added during the work with its rate, and a plain f
     expect(collect($r2['changes'])->firstWhere('item_name', 'Soil / filling')['old_value'])->toBeNull();
 });
 
-it('takes no customer payment before the quotation is approved', function () {
+it('takes an advance from the customer even before the quotation is approved, but not on a cancelled job', function () {
     $this->seed(LandscapeDemoSeeder::class);
     $quoted = \App\Models\LandscapeProject::where('project_no', 'LSP-DEMO-002')->first();
+    $this->postJson("/api/landscape/projects/{$quoted->id}/payments", ['amount' => 1000, 'mode' => 'cash', 'note' => 'Advance'], ($this->h)())->assertStatus(201);
+    $quoted->update(['status' => 'cancelled']);
     $this->postJson("/api/landscape/projects/{$quoted->id}/payments", ['amount' => 1000, 'mode' => 'cash'], ($this->h)())->assertStatus(422);
     $approved = \App\Models\LandscapeProject::where('project_no', 'LSP-DEMO-003')->first();
     $this->postJson("/api/landscape/projects/{$approved->id}/payments", ['amount' => 1000, 'mode' => 'cash', 'note' => 'Advance'], ($this->h)())->assertStatus(201);

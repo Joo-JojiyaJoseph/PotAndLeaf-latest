@@ -116,7 +116,8 @@ class LandscapeProjectController extends Controller
     {
         $this->allow($request, 'landscape.manage');
         abort_unless($request->user()->is_super_admin || (string) $landscapeProject->company_id === (string) $this->company($request)->id, 404);
-        $landscapeProject->update($this->validated($request, $landscapeProject->company_id));
+        // Only the fields that were sent change, so editing a title or phone never rewrites the area, plan or amounts.
+        $landscapeProject->update($this->validated($request, $landscapeProject->company_id, true));
 
         return $this->ok($this->row($landscapeProject->fresh('location:id,name')), 'Project updated.');
     }
@@ -134,9 +135,9 @@ class LandscapeProjectController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function validated(Request $request, int|string $companyId): array
+    private function validated(Request $request, int|string $companyId, bool $partial = false): array
     {
-        $data = $request->validate([
+        $rules = [
             'title'            => ['required', 'string', 'max:160'],
             'location_id'      => ['required', 'uuid', Rule::exists('locations', 'id')->where('company_id', $companyId)->where('is_landscape', true)],
             'customer_id'      => ['nullable', 'uuid', Rule::exists('customers', 'id')->where('company_id', $companyId)],
@@ -154,9 +155,13 @@ class LandscapeProjectController extends Controller
             'end_date'         => ['nullable', 'date', 'after_or_equal:start_date'],
             'quoted_amount'    => ['nullable', 'numeric', 'min:0'],
             'advance_received' => ['nullable', 'numeric', 'min:0'],
-            'status'           => ['required', Rule::in(LandscapeProject::STATUSES)],
+            'status'           => [$partial ? 'sometimes' : 'nullable', Rule::in(LandscapeProject::STATUSES)],
             'notes'            => ['nullable', 'string', 'max:3000'],
-        ], [
+        ];
+        if ($partial) {
+            $rules = array_map(fn ($r) => array_merge(['sometimes'], $r), $rules);
+        }
+        $data = $request->validate($rules, [
             'location_id.exists' => 'Choose a branch that is marked as a landscape division.',
         ]);
 
@@ -165,9 +170,19 @@ class LandscapeProjectController extends Controller
             $data['customer_name'] = $c?->name;
             $data['customer_phone'] = $data['customer_phone'] ?? $c?->phone;
         }
-        $data['plan_type'] = $data['plan_type'] ?? 'none';
-        $data['quoted_amount'] = (float) ($data['quoted_amount'] ?? 0);
-        $data['advance_received'] = (float) ($data['advance_received'] ?? 0);
+        foreach (['plan_type' => 'none', 'quoted_amount' => 0, 'advance_received' => 0] as $k => $default) {
+            if (! $partial || array_key_exists($k, $data)) {
+                $data[$k] = $data[$k] ?? $default;
+            }
+        }
+        foreach (['quoted_amount', 'advance_received'] as $k) {
+            if (array_key_exists($k, $data)) {
+                $data[$k] = (float) $data[$k];
+            }
+        }
+        if (! $partial) {
+            $data['status'] = $data['status'] ?? 'enquiry';
+        }
 
         return $data;
     }

@@ -28,7 +28,7 @@ const QUICK = [
 
 export default function Dashboard() {
   const { activeCompany, isSuperAdmin, can, user } = useAuth();
-  const { filterCompanyId, companyParams, companyHint, Filter } = useCompanyFilter({ showFilter: true });
+  const { filterCompanyId, filterBranchId, companyParams, companyHint, Filter } = useCompanyFilter({ showFilter: true });
   const range = { from: daysAgo(29), to: todayISO() };
   const canReports = isSuperAdmin || can('reports.view') || can('*');
   const canSales = isSuperAdmin || can('sales.view') || can('*');
@@ -50,20 +50,20 @@ export default function Dashboard() {
   });
 
   const dashQ = useQuery({
-    queryKey: ['dashboard', activeCompany?.id, filterCompanyId],
+    queryKey: ['dashboard', activeCompany?.id, filterCompanyId, filterBranchId],
     queryFn: () => api.get('/dashboard', { params: companyParams }).then((r) => r.data.data),
     // /dashboard needs reports.view — don't call it (and show zeros) for staff without it.
     enabled: Boolean(activeCompany) && canReports,
     retry: false,
   });
   const repQ = useQuery({
-    queryKey: ['dashboard-reports', activeCompany?.id, filterCompanyId],
+    queryKey: ['dashboard-reports', activeCompany?.id, filterCompanyId, filterBranchId],
     queryFn: () => api.get('/reports/dashboard', { params: { ...companyParams, ...range } }).then((r) => r.data.data),
     enabled: Boolean(activeCompany) && canReports,
     retry: false,
   });
   const salesQ = useQuery({
-    queryKey: ['dashboard-sales', activeCompany?.id, filterCompanyId],
+    queryKey: ['dashboard-sales', activeCompany?.id, filterCompanyId, filterBranchId],
     queryFn: () => api.get('/sales', { params: { ...companyParams, per_page: 6 } }).then((r) => r.data.data),
     enabled: Boolean(activeCompany) && canSales,
     retry: false,

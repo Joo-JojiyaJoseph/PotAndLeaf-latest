@@ -216,6 +216,46 @@ class AccountingEngine
         });
     }
 
+    /**
+     * First half of a transfer that the receiving branch must accept: the cash leaves the sender's cash book now
+     * (against the Inter-branch Cash account) and enters the receiver's only when {@see receiveCashTransfer} runs.
+     */
+    public function sendCashForAcceptance(int|string $companyId, string $fromLocationId, string $toLocationId, float $amount, string $date, ?string $note, ?int $userId = null): string
+    {
+        return DB::transaction(function () use ($companyId, $fromLocationId, $toLocationId, $amount, $date, $note, $userId) {
+            $this->coa->ensureForCompany($companyId);
+            $clearing = $this->coa->systemAccount($companyId, 'branch_cash');
+            $names = \App\Models\Location::forCompany($companyId)->whereIn('id', [$fromLocationId, $toLocationId])->pluck('name', 'id');
+            $group = (string) \Illuminate\Support\Str::uuid();
+            $v = $this->post($companyId, [
+                'voucher_type' => 'cash_payment', 'voucher_date' => $date, 'amount' => $amount, 'counterpart_account_id' => $clearing->id,
+                'narration' => $this->transferText($names, $fromLocationId, $toLocationId, $note), 'source_type' => 'cash_transfer', 'source_id' => $group,
+            ], $userId);
+            $v->forceFill(['location_id' => $fromLocationId])->save();
+
+            return $group;
+        });
+    }
+
+    /** Second half: the receiving branch accepted, so the cash now enters its cash book. */
+    public function receiveCashTransfer(int|string $companyId, string $group, string $fromLocationId, string $toLocationId, float $amount, string $date, ?string $note, ?int $userId = null): void
+    {
+        DB::transaction(function () use ($companyId, $group, $fromLocationId, $toLocationId, $amount, $date, $note, $userId) {
+            $clearing = $this->coa->systemAccount($companyId, 'branch_cash');
+            $names = \App\Models\Location::forCompany($companyId)->whereIn('id', [$fromLocationId, $toLocationId])->pluck('name', 'id');
+            $v = $this->post($companyId, [
+                'voucher_type' => 'cash_receipt', 'voucher_date' => $date, 'amount' => $amount, 'counterpart_account_id' => $clearing->id,
+                'narration' => $this->transferText($names, $fromLocationId, $toLocationId, $note), 'source_type' => 'cash_transfer', 'source_id' => $group,
+            ], $userId);
+            $v->forceFill(['location_id' => $toLocationId])->save();
+        });
+    }
+
+    private function transferText($names, string $from, string $to, ?string $note): string
+    {
+        return trim('Cash transfer: '.($names[$from] ?? '?').' → '.($names[$to] ?? '?').($note ? ' · '.$note : ''));
+    }
+
     public function cancel(AccountingTransaction $voucher, ?string $reason = null, ?int $userId = null): AccountingTransaction
     {
         return DB::transaction(function () use ($voucher, $reason, $userId) {

@@ -33,7 +33,7 @@ class LandscapeProject extends Model
         'quoted_amount', 'advance_received', 'status', 'notes', 'created_by',
         'lead_source', 'plan_type', 'requirements', 'items_needed', 'plan_files', 'report_sent_at',
         'signed_at', 'signed_by', 'extra_amount', 'extra_note', 'final_discount',
-        'work_order_no', 'work_order_date', 'work_order_terms', 'approved_estimate_id', 'approved_at', 'completed_at', 'completion_note',
+        'work_order_no', 'work_order_date', 'work_order_terms', 'approved_estimate_id', 'approved_at', 'completed_at', 'completion_note', 'bill_lines', 'completion_details',
     ];
 
     protected function casts(): array
@@ -53,6 +53,8 @@ class LandscapeProject extends Model
             'extra_amount'     => 'decimal:2',
             'final_discount'   => 'decimal:2',
             'completed_at'     => 'datetime',
+            'bill_lines'       => 'array',
+            'completion_details' => 'array',
         ];
     }
 

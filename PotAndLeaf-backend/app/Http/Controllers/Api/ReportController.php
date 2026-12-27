@@ -35,7 +35,9 @@ class ReportController extends Controller
         $from = \App\Support\Http\DateRange::from($request, now()->subDays(29)->toDateString());
         $to = \App\Support\Http\DateRange::to($request, now()->toDateString());
 
-        return $this->ok($this->reports->dashboard($companyId, $from, $to, null));
+        $branch = $request->query('location_id');
+
+        return $this->ok($this->reports->dashboard($companyId, $from, $to, filled($branch) && is_string($branch) ? $branch : null));
     }
 
     /**

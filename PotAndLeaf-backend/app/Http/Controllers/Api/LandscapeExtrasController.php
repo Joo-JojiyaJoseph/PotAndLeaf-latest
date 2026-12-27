@@ -71,8 +71,21 @@ class LandscapeExtrasController extends Controller
             'extra_amount'   => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'extra_note'     => ['nullable', 'string', 'max:200'],
             'final_discount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            // Named lines on the final bill: kind add = charge more, less = take off.
+            'bill_lines'          => ['nullable', 'array', 'max:30'],
+            'bill_lines.*.kind'   => ['required_with:bill_lines', Rule::in(['add', 'less'])],
+            'bill_lines.*.label'  => ['nullable', 'string', 'max:120'],
+            'bill_lines.*.amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
         ]);
         $out = [];
+        if (array_key_exists('bill_lines', $d)) {
+            $lines = collect($d['bill_lines'] ?? [])->filter(fn ($l) => (float) ($l['amount'] ?? 0) > 0)
+                ->map(fn ($l) => ['kind' => $l['kind'], 'label' => trim((string) ($l['label'] ?? '')) ?: ($l['kind'] === 'add' ? 'Extra charge' : 'Discount'), 'amount' => round((float) $l['amount'], 2)])->values();
+            $out['bill_lines'] = $lines->all();
+            $d['extra_amount'] = round((float) $lines->where('kind', 'add')->sum('amount'), 2);
+            $d['final_discount'] = round((float) $lines->where('kind', 'less')->sum('amount'), 2);
+            $d['extra_note'] = mb_substr($lines->where('kind', 'add')->pluck('label')->implode('; '), 0, 200);
+        }
         foreach (['extra_amount', 'final_discount'] as $k) {
             if (array_key_exists($k, $d)) {
                 $out[$k] = round((float) $d[$k], 2);
@@ -183,9 +196,6 @@ class LandscapeExtrasController extends Controller
         $this->allow($request, 'landscape.manage');
         $this->own($request, $landscapeProject);
         $this->assertOpen($landscapeProject);
-        if (! $landscapeProject->approved_estimate_id) {
-            throw ValidationException::withMessages(['amount' => 'Money can be added (as an advance or payment) after the customer approves the quotation.']);
-        }
         $d = $request->validate([
             'amount'  => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'mode'    => ['required', Rule::in(['cash', 'upi', 'card', 'bank', 'cheque'])],
@@ -361,7 +371,7 @@ class LandscapeExtrasController extends Controller
         $d = $request->validate([
             'amount'     => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'what'       => ['required', 'string', 'max:200'],
-            'category'   => ['nullable', Rule::in(['plants', 'material', 'transport', 'other'])],
+            'category'   => ['nullable', Rule::in(['plants', 'material', 'transport', 'fuel', 'food', 'site_visit', 'other'])],
             'project_id' => ['nullable', 'uuid'],
             'spent_on'   => ['nullable', 'date'],
         ]);

@@ -55,19 +55,45 @@ export function SignCard({ d, put, fail }) {
   );
 }
 
-/** Extra amount and discount on the final bill. Used in the Work finished box. */
+/** Rows of "name + amount" that can be added and removed (extra expenses on a quotation, lines on the final bill). */
+export function AmountRows({ rows, onChange, placeholder = 'What is it for', addLabel = '+ Add line', withKind = false, empty }) {
+  const set = (i, patch) => onChange(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  return (
+    <div className="space-y-2">
+      {rows.length === 0 && empty ? <div className="text-xs text-muted">{empty}</div> : null}
+      {rows.map((r, i) => (
+        <div key={i} className={classNames('grid gap-2', withKind ? 'grid-cols-[7rem_1fr_8rem_auto]' : 'grid-cols-[1fr_8rem_auto]')}>
+          {withKind && <Select value={r.kind} onChange={(e) => set(i, { kind: e.target.value })}><option value="add">Add</option><option value="less">Take off</option></Select>}
+          <Input placeholder={placeholder} maxLength={120} value={r.label} onChange={(e) => set(i, { label: e.target.value })} />
+          <Input type="number" min="0" step="0.01" placeholder="₹" value={r.amount} onChange={(e) => set(i, { amount: e.target.value })} />
+          <button type="button" aria-label="Remove line" className="rounded-lg px-2 text-muted hover:text-danger" onClick={() => onChange(rows.filter((_, k) => k !== i))}>✕</button>
+        </div>
+      ))}
+      <button type="button" className="rounded-xl border border-dashed border-leaf/50 px-3 py-1.5 text-sm font-medium text-leaf hover:bg-leaf-soft" onClick={() => onChange([...rows, withKind ? { kind: 'add', label: '', amount: '' } : { label: '', amount: '' }])}>{addLabel}</button>
+    </div>
+  );
+}
+
+/** The lines of the final bill as the screen edits them; older bills with one extra amount and one discount become lines too. */
+export function billLinesOf(p) {
+  if ((p?.bill_lines ?? []).length) return p.bill_lines.map((l) => ({ kind: l.kind, label: l.label, amount: l.amount }));
+  const out = [];
+  if (Number(p?.extra_amount) > 0) out.push({ kind: 'add', label: p.extra_note || 'Extra charge', amount: p.extra_amount });
+  if (Number(p?.final_discount) > 0) out.push({ kind: 'less', label: 'Discount', amount: p.final_discount });
+  return out;
+}
+
+/** Lines added to or taken off the final bill. Used in the Work finished box. */
 export function FinalBillFields({ value, onChange, report }) {
-  const set = (k) => (e) => onChange({ ...value, [k]: e.target.value });
-  const total = Math.max(0, (report?.contract_value ?? 0) - Number(report?.extra_amount ?? 0) + Number(report?.final_discount ?? 0) + Number(value.extra_amount || 0) - Number(value.final_discount || 0));
+  const lines = value.bill_lines ?? [];
+  const add = lines.filter((l) => l.kind === 'add').reduce((t, l) => t + (Number(l.amount) || 0), 0);
+  const less = lines.filter((l) => l.kind === 'less').reduce((t, l) => t + (Number(l.amount) || 0), 0);
+  const total = Math.max(0, (report?.contract_value ?? 0) - Number(report?.extra_amount ?? 0) + Number(report?.final_discount ?? 0) + add - less);
   return (
     <div className="mt-3 space-y-3 rounded-xl border border-line p-3">
-      <div className="text-sm font-semibold">Final bill</div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Extra amount to add (₹)"><Input type="number" min="0" step="0.01" value={value.extra_amount} onChange={set('extra_amount')} /></Field>
-        <Field label="Discount to give (₹)"><Input type="number" min="0" step="0.01" value={value.final_discount} onChange={set('final_discount')} /></Field>
-        <Field label="What the extra amount is for (optional)" className="sm:col-span-2"><Input maxLength={200} value={value.extra_note} onChange={set('extra_note')} /></Field>
-      </div>
-      <div className="text-sm">Final bill total <b className="tnum">{formatCurrency(total)}</b></div>
+      <div><div className="text-sm font-semibold">Final bill</div><div className="text-xs text-muted">Add any extra charge or take off a discount. Use as many lines as you need and remove any you do not.</div></div>
+      <AmountRows rows={lines} onChange={(bill_lines) => onChange({ ...value, bill_lines })} withKind placeholder="For example extra soil, transport, goodwill discount" addLabel="+ Add a line" empty="No extra charge or discount." />
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="text-muted">Added {formatCurrency(add)} · taken off {formatCurrency(less)}</span><span>Final bill total <b className="tnum">{formatCurrency(total)}</b></span></div>
     </div>
   );
 }
@@ -308,7 +334,7 @@ export function PaymentsCard({ d, put, fail, ctx, date, bare }) {
   const addM = useMutation({ mutationFn: (f) => api.post(`/landscape/projects/${p.id}/payments`, f), onSuccess: (res) => { put(res); setForm(null); }, onError: fail });
   const cancelM = useMutation({ mutationFn: (id) => api.delete(`/landscape/payments/${id}`), onSuccess: put, onError: fail });
   const rows = d.payments ?? [];
-  const canAdd = d.can.manage && p.status !== 'cancelled' && Boolean(p.approved_estimate_id);
+  const canAdd = d.can.manage && !['cancelled', 'completed'].includes(p.status);
   return (
     <Card className={bare ? 'overflow-hidden !rounded-none !border-0 !bg-transparent !shadow-none' : 'overflow-hidden'}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-gradient-to-r from-[#F4F8E8] via-white to-white px-5 py-3.5">
@@ -376,6 +402,7 @@ export function PlantsCard({ d, put, fail, ctx, date, bare }) {
     return Object.entries(m).map(([id, name]) => ({ id, name }));
   }, [rows]);
   const open = (type) => setForm({ type, product_id: '', qty: '', location_id: p.location_id ?? '', note: '' });
+  const stockAt = (x) => Number(x?.stocks?.[form?.location_id] ?? 0);
   return (
     <Card className={bare ? 'overflow-hidden !rounded-none !border-0 !bg-transparent !shadow-none' : 'overflow-hidden'}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/60 px-4 py-2.5">
@@ -408,19 +435,20 @@ export function PlantsCard({ d, put, fail, ctx, date, bare }) {
         footer={<><Button variant="ghost" size="sm" onClick={() => setForm(null)}>Cancel</Button><Button size="sm" disabled={saveM.isPending || !form?.product_id || !Number(form?.qty)} onClick={() => saveM.mutate(form)}>{form?.type === 'return' ? 'Send return' : 'Issue plants'}</Button></>}>
         {form && (
           <div className="space-y-3">
+            <Field label={form.type === 'return' ? 'Plants go back to branch' : 'Take the plants from branch'}>
+              <Select value={form.location_id} onChange={(e) => setForm({ ...form, location_id: e.target.value, product_id: '' })}>
+                {(d.branches ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}{b.id === p.location_id ? ' (project branch)' : ''}</option>)}
+              </Select>
+            </Field>
             <Field label="Plant">
               <Select value={form.product_id} onChange={(e) => setForm({ ...form, product_id: e.target.value })}>
                 <option value="">Choose…</option>
-                {(form.type === 'return' ? issuedProducts : products).map((x) => <option key={x.id} value={x.id}>{x.name}{form.type === 'issue' && x.stock != null ? ` (${x.stock} in stock)` : ''}</option>)}
+                {(form.type === 'return' ? issuedProducts : [...products].sort((x, y) => (stockAt(y) > 0) - (stockAt(x) > 0))).map((x) => <option key={x.id} value={x.id}>{x.name}{form.type === 'issue' ? ` — ${stockAt(x)} in stock at this branch` : ''}</option>)}
               </Select>
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Quantity"><Input type="number" min="0" step="1" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} /></Field>
-              <Field label={form.type === 'return' ? 'Goes back to branch' : 'Taken from branch'}>
-                <Select value={form.location_id} onChange={(e) => setForm({ ...form, location_id: e.target.value })}>
-                  {(d.branches ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}{b.id === p.location_id ? ' (project branch)' : ''}</option>)}
-                </Select>
-              </Field>
+              {form.type === 'issue' && form.product_id && Number(form.qty) > stockAt(products.find((x) => x.id === form.product_id) ?? {}) && <p className="self-end text-xs text-danger">Only {stockAt(products.find((x) => x.id === form.product_id) ?? {})} at this branch. Transfer stock here first.</p>}
             </div>
             <Field label="Note (optional)"><Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
             {form.type === 'return' && !d.can.approve_return && <p className="rounded-lg bg-warning/10 p-2 text-xs text-muted">The plants stay with the project until the sales manager approves this return.</p>}
@@ -523,7 +551,7 @@ export function PettyCashCard({ projectId, staff = [], canManage, date, bare }) 
             {spend.mode === 'spend' && !spend.row.project_id && !projectId && (
               <Field label="Charge to a project (optional)"><Select value={spend.project_id ?? ''} onChange={(e) => setSpend({ ...spend, project_id: e.target.value })}><option value="">Not for one project</option>{(projQ.data ?? []).map((x) => <option key={x.id} value={x.id}>{x.project_no} — {x.title}</option>)}</Select></Field>
             )}
-            {spend.mode === 'spend' && <Field label="Type"><Select value={spend.category} onChange={(e) => setSpend({ ...spend, category: e.target.value })}><option value="plants">Plants</option><option value="material">Material</option><option value="transport">Transport</option><option value="other">Other</option></Select></Field>}
+            {spend.mode === 'spend' && <Field label="Type"><Select value={spend.category} onChange={(e) => setSpend({ ...spend, category: e.target.value })}><option value="plants">Plants</option><option value="material">Material</option><option value="transport">Transport</option><option value="fuel">Petrol / fuel</option><option value="food">Food</option><option value="site_visit">Site visit</option><option value="other">Other</option></Select></Field>}
           </div>
         )}
       </Modal>
@@ -641,17 +669,34 @@ export function ProjectDayPanel({ projectId, date: dateProp }) {
       {d && working && needsSign && <Card className="p-5 text-sm text-warning">Tick “Customer signed the work order” (Work order tab) before the work starts.</Card>}
       {d && working && !d.project.approved_estimate_id && <Card className="p-5 text-sm text-muted">Approve an estimate first.</Card>}
       {ready && (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
-          <Acc section={section} setSection={setSection} k="work" title="Daily work" value={formatCurrency(dayTotal)} hint="Labour wages and other expenses for the day">{day ? (
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+          <Acc section={section} setSection={setSection} k="work" title="Labour" value={formatCurrency(day ? day.workers.reduce((a, r) => a + num0(r.amount), 0) : 0)} hint="Workers and daily wages">{day ? (
             <div className="space-y-6 p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><div className="text-base font-semibold">Daily work — {formatDate(date)}</div><div className="mt-0.5 text-sm text-muted">Labour wages and other expenses become this project&apos;s cost.{d.project.status === 'approved' ? ' Saving the first day starts the work.' : ''}</div></div>
-                <div className="text-right"><div className="microlabel text-faint">Cost of the day</div><div className="tnum text-2xl font-semibold">{formatCurrency(dayTotal)}</div></div>
+                <div><div className="text-base font-semibold">Labour — {formatDate(date)}</div><div className="mt-0.5 text-sm text-muted">Workers and their daily wage become this project&apos;s cost and go out of the landscaping cash book.{d.project.status === 'approved' ? ' Saving the first day starts the work.' : ''}</div></div>
+                <div className="text-right"><div className="microlabel text-faint">Labour of the day</div><div className="tnum text-2xl font-semibold">{formatCurrency(day ? day.workers.reduce((a, r) => a + num0(r.amount), 0) : 0)}</div></div>
               </div>
               <div>
                 <RowsEditor title="Labour wages — workers and daily wage" rows={day.workers} onChange={(workers) => set({ workers })} placeholder="Worker name" amountLabel="Wage" listId="pd-workers" onNamePicked={wageOf} />
                 <datalist id="pd-workers">{known.map((k) => <option key={k.name} value={k.name} />)}</datalist>
                 {previous && !day.workers.some((r) => r.name.trim()) && <button type="button" className="mt-2 text-sm font-medium text-leaf hover:underline" onClick={copyPrevious}>Same workers as {formatDate(previous.date)} ({previous.workers.length})</button>}
+              </div>
+              <div className="flex justify-end border-t border-line pt-4"><Button disabled={saveDayM.isPending} onClick={() => saveDayM.mutate()}>Save daily work</Button></div>
+            </div>
+          ) : dayQ.isError ? (
+            <div className="space-y-3 p-6 text-center text-sm"><p className="text-danger">{apiMessage(dayQ.error, 'The day could not be loaded.')}</p><Button size="sm" variant="outline" onClick={() => dayQ.refetch()}>Try again</Button></div>
+          ) : <div className="flex justify-center p-6"><Spinner className="size-5" /></div>}</Acc>
+          <Acc section={section} setSection={setSection} k="expenses" title="Expenses" value={formatCurrency(day ? day.expenses.reduce((a, r) => a + num0(r.amount), 0) : 0)} hint="Petrol, food, transport and more">{day ? (
+            <div className="space-y-6 p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><div className="text-base font-semibold">Expenses — {formatDate(date)}</div><div className="mt-0.5 text-sm text-muted">Petrol, food, transport and other site expenses. Each line is charged to this project and taken out of the landscaping cash book with its name and amount.</div></div>
+                <div className="text-right"><div className="microlabel text-faint">Expenses of the day</div><div className="tnum text-2xl font-semibold">{formatCurrency(day ? day.expenses.reduce((a, r) => a + num0(r.amount), 0) : 0)}</div></div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-muted">Quick add:</span>
+                {['Petrol', 'Food', 'Transport', 'Tea', 'Auto fare', 'Material', 'Site visit'].map((n) => (
+                  <button key={n} type="button" className="rounded-full border border-[#C3D587] bg-[#F4F8E8] px-2.5 py-1 font-medium text-[#54681D] hover:bg-[#EAF2D3]" onClick={() => set({ expenses: [...day.expenses.filter((r) => r.name.trim() || num0(r.amount)), { name: n, amount: '', src: n === 'Material' ? 'materials' : 'payments' }] })}>{n}</button>
+                ))}
               </div>
               <div>
                 <div className="mb-2 flex items-center justify-between"><span className="text-sm font-medium">Other expenses</span>{day.expenses.length > 0 && <span className="tnum text-sm text-muted">{formatCurrency(day.expenses.reduce((t, r) => t + num0(r.amount), 0))}</span>}</div>
