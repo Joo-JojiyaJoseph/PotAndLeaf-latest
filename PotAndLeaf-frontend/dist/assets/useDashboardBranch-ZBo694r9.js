@@ -1,0 +1,1 @@
+import{a as n}from"./index-Dwaw0PjQ.js";const i="erp.superAdminBranchFilter";function a(t){const{isSuperAdmin:e}=n();if(!e)return"";let r="";try{r=sessionStorage.getItem(i)||""}catch{}return(t??[]).some(s=>String(s.id)===r)?r:""}export{a as u};

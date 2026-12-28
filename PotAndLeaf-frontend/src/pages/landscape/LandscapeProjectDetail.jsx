@@ -497,7 +497,18 @@ function EstimateTab({ newSignal, d, id, closed, locked, put, fail, ctx, onSend,
         <Field label="Reason (optional)"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: price too high" /></Field>
       </Modal>
 
-      <EstimateModal form={form} setForm={setForm} errors={errors} saving={saveM.isPending} title={editing ? 'Edit estimate' : 'New estimate'} onSave={() => saveM.mutate(form)} />
+      <EstimateModal form={form} setForm={setForm} errors={errors} saving={saveM.isPending} title={editing ? 'Edit estimate' : 'New estimate'} onSave={() => {
+        const missing = {};
+        form.items.forEach((l, i) => {
+          if (!l.name.trim()) return;
+          if (!(Number(l.qty) > 0)) missing[`items.${i}.qty`] = [`Enter the quantity for ${l.name}.`];
+          if (l.rate === '' || l.rate === null) missing[`items.${i}.rate`] = [`Enter the rate for ${l.name} (0 if free).`];
+        });
+        setErrors(missing);
+        const first = Object.values(missing)[0]?.[0];
+        if (first) { fail({ response: { data: { message: first, errors: { items: [first] } } } }); return; }
+        saveM.mutate(form);
+      }} />
     </div>
   );
 }
@@ -552,17 +563,17 @@ function EstimateModal({ form, setForm, errors, saving, title, onSave }) {
   const pickProduct = (i, v) => {
     if (v === '__custom' || v === '') { setLine(i, { product_id: '', custom: true }); return; }
     const p = products.find((x) => x.id === v);
-    if (p) setLine(i, { product_id: p.id, custom: false, name: p.name, unit: p.unit || 'nos', rate: p.retail_price || '' });
+    if (p) setLine(i, { product_id: p.id, custom: false, name: p.name, unit: p.unit || 'nos', rate: p.retail_price || '', qty: form.items[i].qty || 1 });
   };
   const set = (k) => (e) => setForm((x) => ({ ...x, [k]: e.target.value }));
   const setLine = (i, patch) => setForm((x) => ({ ...x, items: x.items.map((l, k) => (k === i ? { ...l, ...patch } : l)) }));
   const err = (k) => errors[k]?.[0];
   return (
-    <Modal open={Boolean(form)} onClose={() => setForm(null)} title={title} size="xl"
+    <Modal open={Boolean(form)} onClose={() => setForm(null)} title={title} size="2xl"
       footer={<><span className="text-sm sm:mr-auto sm:self-center">Total <b className="tnum text-base">{formatCurrency(f.total)}</b></span><Button variant="ghost" size="sm" onClick={() => setForm(null)}>Cancel</Button><Button size="sm" disabled={saving || f.overDiscount} onClick={onSave}>Save estimate</Button></>}>
       {form && (
-        <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="space-y-7">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
             <AreaField label="Total area" sqft={form.area_sqft} onChange={(v) => setForm((x) => ({ ...x, area_sqft: v }))} />
             <Field label="Rate per sq ft (₹)"><Input type="number" min="0" step="0.01" value={form.rate_per_sqft} onChange={set('rate_per_sqft')} /></Field>
             <Field label="Work charge (₹)"><Input readOnly value={f.work.toFixed(2)} /></Field>
@@ -570,22 +581,22 @@ function EstimateModal({ form, setForm, errors, saving, title, onSave }) {
           </div>
 
           <div>
-            <div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-semibold">Plants &amp; material</h3>
+            <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold">Plants &amp; material</h3>
               <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setForm((x) => ({ ...x, items: [...x.items, blankLine('plant')] }))}><PlusIcon className="size-4" /> Plant</Button>
                 <Button size="sm" variant="outline" onClick={() => setForm((x) => ({ ...x, items: [...x.items, blankLine('material')] }))}><PlusIcon className="size-4" /> Material</Button></div></div>
-            <div className="space-y-2">
+            <div className="space-y-3">
               {form.items.map((l, i) => (
-                <div key={i} className="grid grid-cols-6 items-end gap-2 rounded-xl border border-line/70 p-2 sm:grid-cols-12">
-                  <Field label={l.kind === 'plant' ? 'Which plant' : l.kind === 'material' ? 'Which material' : 'Item'} className="col-span-6 sm:col-span-5">
+                <div key={i} className="grid grid-cols-6 items-start gap-x-3 gap-y-3 rounded-xl border border-line/70 p-4 sm:grid-cols-12">
+                  <Field label={l.kind === 'plant' ? 'Which plant' : l.kind === 'material' ? 'Which material' : 'Item'} className="col-span-full">
                     {l.custom ? (
                       <div className="flex gap-1.5"><Input value={l.name} onChange={(e) => setLine(i, { name: e.target.value })} placeholder="Type the name" /><button type="button" className="shrink-0 text-xs text-leaf" onClick={() => setLine(i, { custom: false })}>List</button></div>
                     ) : (
                       <SearchSelect value={l.product_id || ''} onChange={(v) => pickProduct(i, v)} options={options} placeholder={prodQ.isLoading ? 'Loading products…' : 'Select product…'} searchable emptyLabel="No products" />
                     )}
                   </Field>
-                  <Field label="Qty" className="col-span-2 sm:col-span-2"><Input type="number" min="0" step="0.001" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} /></Field>
-                  <Field label={`Rate (₹)${l.unit ? ` / ${l.unit}` : ''}`} className="col-span-2 sm:col-span-2"><Input type="number" min="0" step="0.01" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} /></Field>
-                  <div className="col-span-2 flex items-center justify-between gap-2 pb-2 sm:col-span-3">
+                  <Field label="Qty" error={err(`items.${i}.qty`)} className="col-span-3 sm:col-span-3"><Input type="number" min="0" step="0.001" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} /></Field>
+                  <Field label={`Rate (₹)${l.unit ? ` / ${l.unit}` : ''}`} error={err(`items.${i}.rate`)} className="col-span-3 sm:col-span-4"><Input type="number" min="0" step="0.01" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} /></Field>
+                  <div className="col-span-full flex items-center justify-between gap-2 sm:col-span-5 sm:pt-7">
                     <span className="tnum text-sm font-medium">{formatCurrency((Number(l.qty) || 0) * (Number(l.rate) || 0))}</span>
                     <button type="button" aria-label="Remove line" onClick={() => setForm((x) => ({ ...x, items: x.items.length === 1 ? [blankLine()] : x.items.filter((_, k) => k !== i) }))} className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-danger"><TrashIcon className="size-4" /></button>
                   </div>
@@ -617,8 +628,8 @@ function EstimateModal({ form, setForm, errors, saving, title, onSave }) {
             <div className="mt-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Discount (₹) — taken off the total after GST" error={err('discount') || (f.overDiscount ? 'The discount is more than the total.' : '')}><Input type="number" min="0" step="0.01" value={form.discount} onChange={set('discount')} /></Field>
-            <Field label="Notes for the client"><Textarea rows={2} value={form.notes} onChange={set('notes')} placeholder="Scope, plant guarantee, payment terms…" /></Field>
-            <Field label="Terms & conditions (printed and sent with the quotation)"><Textarea rows={6} value={form.terms} onChange={set('terms')} placeholder="50% advance, balance on completion. Plants guaranteed with proper care…" /></Field>
+            <Field label="Notes for the client" className="sm:col-span-2"><Textarea rows={3} value={form.notes} onChange={set('notes')} placeholder="Scope, plant guarantee, payment terms…" /></Field>
+            <Field label="Terms & conditions (printed and sent with the quotation)" className="sm:col-span-2"><Textarea rows={7} value={form.terms} onChange={set('terms')} placeholder="50% advance, balance on completion. Plants guaranteed with proper care…" /></Field>
           </div>
 
             </div>

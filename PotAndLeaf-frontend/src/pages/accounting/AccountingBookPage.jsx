@@ -175,8 +175,11 @@ export default function AccountingBookPage() {
                         <Badge tone={typeTone[row.voucher_type] || 'default'}>{TYPE_LABEL[row.voucher_type] || row.voucher_type}</Badge>
                         {!row.is_manual ? <span className="ml-2 text-[10px] uppercase tracking-wide text-muted">auto</span> : null}
                       </td>
-                      <td className="max-w-[22rem] px-4 py-2.5 text-ink">
-                        {row.narration || '—'}
+                      <td className="px-4 py-2.5 text-ink">
+                        {/* A box of fixed width inside the cell: max-width on a table cell itself is not reliable. */}
+                        <div className="w-[22rem] leading-relaxed" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+                          {row.narration || '—'}
+                        </div>
                       </td>
                       <td className="tnum px-4 py-2.5 text-right">{row.debit ? formatCurrency(row.debit) : '—'}</td>
                       <td className="tnum px-4 py-2.5 text-right">{row.credit ? formatCurrency(row.credit) : '—'}</td>

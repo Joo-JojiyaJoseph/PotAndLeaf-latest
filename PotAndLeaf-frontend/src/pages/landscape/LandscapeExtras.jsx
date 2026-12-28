@@ -28,8 +28,8 @@ export function AreaField({ label, sqft, onChange, error }) {
   return (
     <Field label={label} error={error}>
       <div className="flex gap-1.5">
-        <Input type="number" min="0" step="0.01" value={text} onChange={(e) => type(e.target.value)} />
-        <Select value={unit} onChange={(e) => switchUnit(e.target.value)} className="w-24 shrink-0"><option value="sqft">sq ft</option><option value="sqm">sq m</option></Select>
+        <Input type="number" min="0" step="0.01" className="min-w-0 flex-1" value={text} onChange={(e) => type(e.target.value)} />
+        <div className="w-28 shrink-0"><Select value={unit} onChange={(e) => switchUnit(e.target.value)}><option value="sqft">sq ft</option><option value="sqm">sq m</option></Select></div>
       </div>
       {sqft !== '' && sqft != null && Number(sqft) > 0 && <p className="mt-1 text-xs text-muted">{formatArea(sqft)}</p>}
     </Field>

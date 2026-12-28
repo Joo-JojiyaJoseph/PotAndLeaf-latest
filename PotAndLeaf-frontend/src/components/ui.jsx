@@ -238,6 +238,7 @@ const modalWidths = {
   md: 'max-w-lg',
   lg: 'max-w-2xl',
   xl: 'max-w-3xl',
+  '2xl': 'max-w-4xl',
 };
 
 export function Modal({ open, onClose, title, children, footer, dismissible = true, size = 'md' }) {
