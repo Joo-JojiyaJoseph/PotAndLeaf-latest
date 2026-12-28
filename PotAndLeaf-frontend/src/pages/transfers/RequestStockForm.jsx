@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import useDashboardBranch from '../../hooks/useDashboardBranch';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { ArrowLeftIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
@@ -47,9 +48,11 @@ export default function RequestStockForm() {
   });
 
   // Start at the location the server picked (the person's own, else the main one).
+  const dashboardLoc = useDashboardBranch(data?.locations);
   useEffect(() => {
-    if (!toLocationId && data?.to_location_id) setToLocationId(String(data.to_location_id));
-  }, [data?.to_location_id, toLocationId]);
+    const start = dashboardLoc || data?.to_location_id;
+    if (!toLocationId && start) setToLocationId(String(start));
+  }, [data?.to_location_id, dashboardLoc, toLocationId]);
 
   const locations = data?.locations ?? [];
   const stock = data?.stock ?? [];

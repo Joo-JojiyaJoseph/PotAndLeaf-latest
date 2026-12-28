@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import useDashboardBranch from '../../hooks/useDashboardBranch';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckBadgeIcon, ClipboardDocumentListIcon, DocumentTextIcon, FlagIcon, WrenchScrewdriverIcon, MagnifyingGlassIcon, BanknotesIcon, ChartBarIcon, CheckCircleIcon, CurrencyRupeeIcon, FolderOpenIcon, PencilSquareIcon, PlusIcon, SparklesIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { Link } from 'react-router-dom';
@@ -10,6 +11,7 @@ import { useConfirm } from '../../lib/confirm';
 import { apiMessage } from '../../lib/formErrors';
 import { Badge, Button, Card, Field, Input, Modal, Select, Spinner, StatCard, Textarea } from '../../components/ui';
 import useCompanyFilter from '../../hooks/useCompanyFilter';
+import LocationFilter, { useLocationFilter } from '../../components/LocationFilter';
 import Pagination from '../../components/Pagination';
 import { classNames, formatCurrency, formatDate } from '../../lib/format';
 import { formatArea } from '../../lib/area';
@@ -33,6 +35,7 @@ export default function LandscapeProjectsPage() {
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState('');
+  const loc = useLocationFilter();
   const [page, setPage] = useState(1);
   const [form, setForm] = useState(null);
   const [editingId, setEditingId] = useState(null);
@@ -50,6 +53,7 @@ export default function LandscapeProjectsPage() {
     keepPreviousData: true,
   });
   const fd = fdQ.data;
+  const dashboardLoc = useDashboardBranch(fd?.divisions);
   const divM = useMutation({
     mutationFn: (id) => api.post(`/landscape/divisions/${id}/enable`),
     onSuccess: (res) => { toast.success(res?.data?.message ?? 'Landscape division switched on.'); queryClient.invalidateQueries({ queryKey: ['landscape-form'] }); queryClient.invalidateQueries({ queryKey: ['landscape'] }); },
@@ -58,8 +62,8 @@ export default function LandscapeProjectsPage() {
   const divLabel = (d) => (isSuperAdmin && d.company ? `${d.company} — ${d.name}` : d.name);
   const coOf = (id) => fd?.divisions?.find((d) => d.id === id)?.company_id ?? '';
   const listQ = useQuery({
-    queryKey: ['landscape', activeCompany?.id, companyParams, status, page],
-    queryFn: () => api.get('/landscape/projects', { params: { ...companyParams, status: status || undefined, page } }).then((r) => r.data),
+    queryKey: ['landscape', activeCompany?.id, companyParams, loc.locationId, status, page],
+    queryFn: () => api.get('/landscape/projects', { params: { ...companyParams, ...loc.params, status: status || undefined, page } }).then((r) => r.data),
     enabled: Boolean(activeCompany),
     placeholderData: keepPreviousData,
   });
@@ -113,7 +117,7 @@ export default function LandscapeProjectsPage() {
     onError: (e) => toast.error(apiMessage(e, 'Could not delete.')),
   });
 
-  const openNew = () => { setErrors({}); setEditingId(null); setOriginal(null); setPlanFiles([]); setForm({ ...blank(), location_id: fd?.divisions?.[0]?.id ?? '' }); setCustCo(fd?.divisions?.[0]?.company_id ?? ''); };
+  const openNew = () => { setErrors({}); setEditingId(null); setOriginal(null); setPlanFiles([]); const d = fd?.divisions?.find((x) => String(x.id) === dashboardLoc) ?? fd?.divisions?.[0]; setForm({ ...blank(), location_id: d?.id ?? '' }); setCustCo(d?.company_id ?? ''); };
   const openEdit = (p) => {
     setErrors({}); setEditingId(p.id); setCustCo(coOf(p.location_id));
     const f = { ...blank(), ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v ?? ''])) };
@@ -193,6 +197,7 @@ export default function LandscapeProjectsPage() {
       </Card>
 
       <Card className="overflow-hidden p-4 sm:p-5">
+        <div className="mb-3 flex justify-end"><LocationFilter value={loc.locationId} onChange={(v) => { loc.setLocationId(v); setPage(1); }} companyParams={companyParams} /></div>
         <div className="mb-3"><BarTitle count={listQ.data?.meta?.total ?? rows.length} right={status ? <button type="button" className="text-xs font-medium text-[#647A24] hover:underline" onClick={() => setStatus('')}>Show all stages</button> : null}>Projects</BarTitle></div>
         {listQ.isLoading ? <div className="flex justify-center py-16"><Spinner className="size-6" /></div> : rows.length === 0 ? (
           <Card className="px-4 py-14 text-center text-sm text-muted">No projects found. Pick another stage above, or start a new project.</Card>
@@ -252,7 +257,7 @@ export default function LandscapeProjectsPage() {
         {form && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Project title" required error={err('title')} className="sm:col-span-2"><Input value={form.title} onChange={set('title')} placeholder="e.g. Terrace garden — Mr. Nair" /></Field>
-            {(fd?.divisions?.length ?? 0) > 1 && (
+            {(fd?.divisions?.length ?? 0) > 1 && !(dashboardLoc && String(form.location_id) === dashboardLoc && !err('location_id')) && (
               <Field label="Landscape branch" required error={err('location_id')}>
                 <Select value={form.location_id} onChange={(e) => { set('location_id')(e); setCustCo(coOf(e.target.value)); }}>{(fd?.divisions ?? []).map((d) => <option key={d.id} value={d.id}>{divLabel(d)}</option>)}</Select>
               </Field>

@@ -53,7 +53,7 @@ export default function TransfersList() {
         </div>
       </div>
 
-      <ListToolbar lf={lf} placeholder={'Search transfer no…'} withSearch={true}
+      <ListToolbar lf={lf} withLocation companyParams={companyParams} placeholder={'Search transfer no…'} withSearch={true}
         onExport={() => exportList({ url: '/transfers', params: { ...companyParams, status, ...lf.filters }, filename: 'transfers', columns: [['Transfer no', (r) => r.transfer_no], ['Date', (r) => r.transfer_date], ['From', (r) => r.from_company], ['To', (r) => r.to_company], ['Items', (r) => r.items_count], ['Status', (r) => TRANSFER_STATUS[r.status] ?? r.status]] })} />
 
       <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line">

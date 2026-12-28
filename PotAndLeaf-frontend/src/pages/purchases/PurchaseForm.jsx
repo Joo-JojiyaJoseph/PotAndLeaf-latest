@@ -1,4 +1,5 @@
 import PackNote from '../../components/PackNote';
+import useDashboardBranch from '../../hooks/useDashboardBranch';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -88,11 +89,12 @@ export default function PurchaseForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetCompanyId]);
 
-  // New bill: start with the person's own location, else the main one.
+  const dashboardLoc = useDashboardBranch(formData?.locations);
+  // New bill: start with the Dashboard's branch, else the person's own location, else the main one.
   useEffect(() => {
     const locs = formData?.locations ?? [];
     if (existing || header.location_id || locs.length < 1) return;
-    const pick = locs.find((l) => String(l.id) === String(formData?.my_location_id)) ?? locs.find((l) => l.is_default) ?? locs[0];
+    const pick = locs.find((l) => String(l.id) === dashboardLoc) ?? locs.find((l) => String(l.id) === String(formData?.my_location_id)) ?? locs.find((l) => l.is_default) ?? locs[0];
     setHeader((h) => ({ ...h, location_id: String(pick.id) }));
   }, [formData?.locations?.length, formData?.my_location_id, existing]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -333,7 +335,7 @@ export default function PurchaseForm() {
               className={fieldErrors.purchase_date ? 'border-danger' : undefined}
             />
           </Field>
-          {(formData?.locations?.length ?? 0) > 0 && (
+          {(formData?.locations?.length ?? 0) > 0 && !(dashboardLoc && String(header.location_id) === dashboardLoc && !fieldErrors.location_id) && (
             <Field label="Receive into" error={fieldErrors.location_id}>
               <Select
                 value={header.location_id}

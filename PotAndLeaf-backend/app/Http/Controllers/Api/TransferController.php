@@ -25,7 +25,7 @@ class TransferController extends Controller
     public function index(Request $request): JsonResponse
     {
         $this->allow($request, 'transfers.view');
-        $filters = $request->only(['search', 'status', 'per_page', 'from', 'to']);
+        $filters = $request->only(['search', 'status', 'per_page', 'from', 'to', 'location_id']);
         // Someone based at a branch or godown sees only the transfers into or out of their own location.
         if ($mine = $this->godownLocationId($request)) {
             $filters['location_id'] = $mine;

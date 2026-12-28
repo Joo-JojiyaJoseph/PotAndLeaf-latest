@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import useDashboardBranch from '../../hooks/useDashboardBranch';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
@@ -53,10 +54,11 @@ export default function TransferForm() {
     return map;
   }, [stockRows, header.from_location_id]);
 
-  // Start from the person's own location (a godown user's own godown is fixed as sender or receiver).
+  const dashboardLoc = useDashboardBranch(locations);
+  // Start from the Dashboard's branch, else the person's own location (a godown user's own godown is fixed as sender or receiver).
   useEffect(() => {
     if (!locations.length || header.from_location_id) return;
-    const first = (myLocationId && byId[String(myLocationId)]) || locations.find((l) => l.is_default) || locations[0];
+    const first = (dashboardLoc && byId[dashboardLoc]) || (myLocationId && byId[String(myLocationId)]) || locations.find((l) => l.is_default) || locations[0];
     setHeader((h) => ({ ...h, from_location_id: String(first.id) }));
   }, [locations, myLocationId, byId, header.from_location_id]);
 

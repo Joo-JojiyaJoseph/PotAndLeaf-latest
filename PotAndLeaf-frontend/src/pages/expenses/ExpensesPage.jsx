@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { ArrowDownTrayIcon, BanknotesIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import api from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
+import useCompanyFilter from '../../hooks/useCompanyFilter';
 import { useToast } from '../../lib/toast';
 import { useConfirm } from '../../lib/confirm';
 import { apiMessage } from '../../lib/formErrors';
@@ -39,10 +40,14 @@ export default function ExpensesPage() {
   const fd = formQ.data;
   const locations = fd?.locations ?? [];
   const restricted = Boolean(fd?.own_location_id);
+  // A branch picked on the Dashboard applies here too, if it belongs to the company that is open.
+  const { filterBranchId } = useCompanyFilter();
+  const dashboardLoc = locations.some((l) => String(l.id) === String(filterBranchId)) ? filterBranchId : '';
+  const activeLoc = dashboardLoc || locationId;
 
   const listQ = useQuery({
-    queryKey: ['expenses', activeCompany?.id, from, to, kind, locationId, headId, search, page],
-    queryFn: () => api.get('/expenses', { params: { from, to, kind: kind || undefined, location_id: locationId || undefined, head_id: headId || undefined, search: search || undefined, page } }).then((r) => r.data),
+    queryKey: ['expenses', activeCompany?.id, from, to, kind, activeLoc, headId, search, page],
+    queryFn: () => api.get('/expenses', { params: { from, to, kind: kind || undefined, location_id: activeLoc || undefined, head_id: headId || undefined, search: search || undefined, page } }).then((r) => r.data),
     enabled: Boolean(activeCompany),
     placeholderData: keepPreviousData,
   });
@@ -78,7 +83,7 @@ export default function ExpensesPage() {
 
   const exportRows = async () => {
     try {
-      const res = await api.get('/expenses', { params: { from, to, kind: kind || undefined, location_id: locationId || undefined, head_id: headId || undefined, search: search || undefined, all: 1 } });
+      const res = await api.get('/expenses', { params: { from, to, kind: kind || undefined, location_id: activeLoc || undefined, head_id: headId || undefined, search: search || undefined, all: 1 } });
       const out = (res.data?.data?.rows ?? []).map((r) => ({
         Voucher: r.voucher_no, Date: r.date, Type: r.kind === 'payment' ? 'Expense' : 'Receipt', Head: r.head,
         'Branch / godown': r.location ?? '', Mode: r.mode === 'cash' ? 'Cash' : 'Bank', Amount: r.amount, Notes: r.narration ?? '',
@@ -91,7 +96,7 @@ export default function ExpensesPage() {
   const open = (k) => {
     setErrors({});
     setAddingHead(false);
-    setForm({ ...blank(), kind: k, location_id: fd?.default_location_id ?? '' });
+    setForm({ ...blank(), kind: k, location_id: dashboardLoc || (fd?.default_location_id ?? '') });
   };
   const heads = form ? (form.kind === 'payment' ? fd?.heads?.expense : fd?.heads?.income) ?? [] : [];
   const filterHeads = useMemo(() => [...(fd?.heads?.expense ?? []), ...(fd?.heads?.income ?? [])], [fd]);
@@ -131,7 +136,7 @@ export default function ExpensesPage() {
               <option value="receipt">Other receipts</option>
             </Select>
           </Field>
-          {!restricted && locations.length > 1 && (
+          {!restricted && !dashboardLoc && locations.length > 1 && (
             <Field label="Branch / godown">
               <Select value={locationId} onChange={(e) => { setLocationId(e.target.value); setPage(1); }}>
                 <option value="">All</option>
@@ -231,7 +236,7 @@ export default function ExpensesPage() {
                 <option value="bank">Bank / UPI / card (Bank Book)</option>
               </Select>
             </Field>
-            {locations.length > 0 && (
+            {locations.length > 0 && !(dashboardLoc && form.location_id === dashboardLoc && !err('location_id')) && (
               <Field label="Branch / godown" error={err('location_id')}>
                 <Select value={form.location_id} onChange={set('location_id')} disabled={restricted}>
                   {locations.map((l) => <option key={l.id} value={l.id}>{l.name} ({l.type === 'godown' ? 'Godown' : 'Branch'})</option>)}

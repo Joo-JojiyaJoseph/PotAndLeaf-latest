@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import useDashboardBranch from '../hooks/useDashboardBranch';
 import { useQuery } from '@tanstack/react-query';
 import api from '../lib/api';
 import { Field, Select } from './ui';
@@ -17,15 +18,23 @@ export default function BranchField({ companyId, value, onChange, preferredId, l
   });
   const rows = Array.isArray(q.data) ? q.data : [];
 
+  // A branch picked on the Dashboard is used for new entries without asking again.
+  const dashboardLoc = useDashboardBranch(rows);
+  useEffect(() => {
+    if (dashboardLoc && !value) onChange(dashboardLoc);
+  }, [dashboardLoc, value]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Start on the person's own / main location; if the company changed, move off a branch that is not in it.
   useEffect(() => {
     if (!rows.length) return;
     if (value && rows.some((l) => String(l.id) === String(value))) return;
-    const pick = rows.find((l) => String(l.id) === String(preferredId)) ?? rows.find((l) => l.is_default) ?? rows[0];
+    const pick = rows.find((l) => String(l.id) === dashboardLoc) ?? rows.find((l) => String(l.id) === String(preferredId)) ?? rows.find((l) => l.is_default) ?? rows[0];
     onChange(String(pick.id));
   }, [q.data, companyId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!rows.length) return null;
+  // Still shown when a saved record belongs to a different branch, or there is an error to report.
+  if (dashboardLoc && String(value) === dashboardLoc && !error) return null;
   return (
     <Field label={label} required={required} error={error} className={className}>
       <Select value={value || ''} onChange={(e) => onChange(e.target.value)} disabled={disabled} className="h-10 w-full">

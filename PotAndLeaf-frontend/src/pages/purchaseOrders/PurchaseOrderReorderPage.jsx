@@ -6,6 +6,7 @@ import { ArrowLeftIcon, ArrowDownTrayIcon, ClipboardDocumentListIcon } from '@he
 import api, { withCompany } from '../../lib/api';
 import { downloadWithParams } from '../../lib/pdfDownload';
 import { useAuth } from '../../context/AuthContext';
+import useCompanyFilter from '../../hooks/useCompanyFilter';
 import { Button, Card, Field, Input, Select, Spinner } from '../../components/ui';
 import { formatCurrency, todayISO as today } from '../../lib/format';
 const numInput = 'h-9 w-full max-w-[7rem] rounded-[10px] border border-line bg-surface px-2 text-right text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-leaf/30';
@@ -40,7 +41,11 @@ export default function PurchaseOrderReorderPage() {
   const companyReady = !isSuperAdmin || Boolean(formCompanyId);
   const [reorderLoc, setReorderLoc] = useState('');
   const companyBase = targetCompanyId ? { company_id: targetCompanyId } : {};
-  const companyParams = reorderLoc ? { ...companyBase, location_id: reorderLoc } : companyBase;
+  const { filterCompanyId, filterBranchId } = useCompanyFilter();
+  // The Dashboard's branch applies when this order is for the same company.
+  const dashboardLoc = String(filterCompanyId) === String(targetCompanyId) ? filterBranchId : '';
+  const activeLoc = dashboardLoc || reorderLoc;
+  const companyParams = activeLoc ? { ...companyBase, location_id: activeLoc } : companyBase;
 
   useEffect(() => {
     if (!isSuperAdmin) return;
@@ -235,7 +240,7 @@ export default function PurchaseOrderReorderPage() {
           <Button variant="outline" size="sm" onClick={() => navigate('/purchase-orders')}>
             <ArrowLeftIcon className="size-4" /> PO list
           </Button>
-          <LocationFilter value={reorderLoc} onChange={(v) => { setReorderLoc(v); setQtyByProduct({}); setIncluded({}); setSupplierByProduct({}); }} companyParams={companyBase} />
+          {!dashboardLoc && <LocationFilter value={reorderLoc} onChange={(v) => { setReorderLoc(v); setQtyByProduct({}); setIncluded({}); setSupplierByProduct({}); }} companyParams={companyBase} />}
           {isSuperAdmin && (
             <Select value={formCompanyId} onChange={(e) => { setFormCompanyId(e.target.value); setQtyByProduct({}); setIncluded({}); setSupplierByProduct({}); }} className={selectCls}>
               <option value="">Select company…</option>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import useDashboardBranch from '../../hooks/useDashboardBranch';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
@@ -20,7 +21,7 @@ const selectCls = 'h-10 w-full rounded-xl border border-line bg-surface px-3 tex
 
 export default function UsersList() {
   const { activeCompany, can, isSuperAdmin, companies, companyId } = useAuth();
-  const { filterCompanyId, companyParams, companyHint, Filter } = useCompanyFilter();
+  const { filterCompanyId, filterBranchId, companyParams, companyHint, Filter } = useCompanyFilter();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -153,7 +154,9 @@ export default function UsersList() {
   const isAdminRole = pickedRole?.slug === 'administrator';
   const isBranchAdminRole = pickedRole?.slug === 'branch-admin';
   const mainLocationId = locations.find((l) => l.is_default)?.id ?? locations[0]?.id ?? '';
-  const effectiveLocationId = isAdminRole ? '' : (form.location_id || mainLocationId);
+  const dashboardLoc = useDashboardBranch(locations);
+  // A new user starts at the Dashboard's branch; an existing one is never moved by it.
+  const effectiveLocationId = isAdminRole ? '' : (form.location_id || (isCreate && dashboardLoc) || mainLocationId);
   const pickedLocation = locations.find((l) => String(l.id) === String(form.location_id));
 
   return (
@@ -165,7 +168,8 @@ export default function UsersList() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
             <Filter />
-            <LocationFilter value={loc.locationId} onChange={loc.setLocationId} companyParams={companyParams} />
+            {/* Needed only while the Dashboard is on "All branches"; a branch picked there already filters this list. */}
+            {!filterBranchId && <LocationFilter value={loc.locationId} onChange={loc.setLocationId} companyParams={companyParams} />}
           <div className="flex rounded-xl border border-line p-0.5">
             {[
               { key: 'active', label: 'Active' },
@@ -282,6 +286,7 @@ export default function UsersList() {
               {roles.map((r) => <option key={r.id} value={r.id}>{r.slug === 'administrator' ? 'Company Admin' : r.name}</option>)}
             </Select>
           </Field>
+          {!(dashboardLoc && effectiveLocationId === dashboardLoc && !err('location_id')) && (
           <Field label="Works at" required={isBranchAdminRole} error={err('location_id')}>
             {isAdminRole ? (
               <p className="rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-muted">Whole company — a Company Admin sees every branch of this company.</p>
@@ -293,6 +298,7 @@ export default function UsersList() {
             {isBranchAdminRole && <p className="mt-1 text-xs text-muted">Branch Admin sees and manages only this branch, including its staff.</p>}
             {!isAdminRole && pickedLocation?.type === 'godown' && <p className="mt-1 text-xs text-warning">A user based at a godown can only use stock transfers.</p>}
           </Field>
+          )}
           {isSuperAdmin && (
             <Field label="HO (Head Office)">
               <Select value={form.is_ho ? '1' : '0'} onChange={(e) => setForm((f) => ({ ...f, is_ho: e.target.value === '1' }))} className={selectCls}>

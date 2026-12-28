@@ -1,4 +1,5 @@
 import PackNote from '../../components/PackNote';
+import useDashboardBranch from '../../hooks/useDashboardBranch';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -120,11 +121,12 @@ export default function SaleForm() {
     if (mine) setHeader((h) => ({ ...h, salesman_id: String(mine.id) }));
   }, [salesmen.length, data?.my_user_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Start on the person's own branch, else the main branch.
+  const dashboardLoc = useDashboardBranch(sellFromOptions);
+  // Start on the Dashboard's branch, else the person's own branch, else the main branch.
   useEffect(() => {
     if (header.location_id || sellFromOptions.length < 1) return;
     const mine = data?.my_location_id;
-    const pick = sellFromOptions.find((l) => String(l.id) === String(mine)) ?? sellFromOptions.find((l) => l.is_default) ?? sellFromOptions[0];
+    const pick = sellFromOptions.find((l) => String(l.id) === dashboardLoc) ?? sellFromOptions.find((l) => String(l.id) === String(mine)) ?? sellFromOptions.find((l) => l.is_default) ?? sellFromOptions[0];
     setHeader((h) => ({ ...h, location_id: String(pick.id) }));
   }, [sellFromOptions.length, data?.my_location_id]); // eslint-disable-line react-hooks/exhaustive-deps
   const customers = data?.customers ?? [];
@@ -298,7 +300,7 @@ export default function SaleForm() {
               {salesmen.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </Select>
           </Field>
-          {sellFromOptions.length > 0 && (
+          {sellFromOptions.length > 0 && !(dashboardLoc && header.location_id === dashboardLoc && !err('location_id')) && (
             <Field label="Sell from (branch)" error={err('location_id')}>
               <Select value={header.location_id} onChange={(e) => setHeader((h) => ({ ...h, location_id: e.target.value }))} disabled={sellFromOptions.length === 1} className={selectCls}>
                 {sellFromOptions.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}

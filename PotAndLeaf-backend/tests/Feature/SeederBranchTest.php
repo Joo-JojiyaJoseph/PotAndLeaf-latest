@@ -6,7 +6,10 @@ uses(RefreshDatabase::class);
 
 it('seeds branch-tied logins and an untied administrator', function () {
     config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
-    $this->seed(\Database\Seeders\DatabaseSeeder::class);
+    // DatabaseSeeder no longer creates companies or branch logins, so seed them here.
+    foreach (['Permission', 'Company', 'User', 'AdminRole', 'StandardRoles', 'Lookup', 'Location', 'BranchUser'] as $name) {
+        $this->seed("Database\\Seeders\\{$name}Seeder");
+    }
     $rows = \DB::table('company_user')->join('users', 'users.id', '=', 'company_user.user_id')
         ->leftJoin('locations', 'locations.id', '=', 'company_user.location_id')
         ->select('users.email', 'locations.type', 'locations.name')->get();

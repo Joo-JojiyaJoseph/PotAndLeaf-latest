@@ -43,7 +43,19 @@ class UserController extends Controller
             $users = User::query()
                 ->companyMembers($companyId, $status)
                 // Works at one branch / godown (company_user.location_id).
-                ->when(filled($request->query('location_id')), fn ($q) => $q->whereHas('companies', fn ($c) => $c->where('company_user.location_id', $request->query('location_id'))))
+                ->when(filled($request->query('location_id')), function ($q) use ($request) {
+                    $locationId = $request->query('location_id');
+                    // A Company Admin has no branch of their own but works across all of them, so keep them
+                    // listed when one branch is picked. Not for branch staff, who only manage their own people.
+                    $adminsOf = BranchScope::id() ? null : Location::whereKey($locationId)->value('company_id');
+
+                    $q->where(function ($w) use ($locationId, $adminsOf) {
+                        $w->whereHas('companies', fn ($c) => $c->where('company_user.location_id', $locationId));
+                        if ($adminsOf) {
+                            $w->orWhereHas('roles', fn ($r) => $r->where('roles.slug', 'administrator')->where('role_user.company_id', $adminsOf));
+                        }
+                    });
+                })
                 ->with([
                     'companies:id,name',
                     // Roles held in the listed company. (Inside when() the query is a plain

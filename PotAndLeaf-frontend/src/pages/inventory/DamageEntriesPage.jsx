@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import useDashboardBranch from '../../hooks/useDashboardBranch';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlusIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { FormCompanyField, useFormCompany } from '../../components/FormCompanyField';
@@ -31,6 +32,7 @@ function DamageFormModal({ open, onClose }) {
     queryFn: () => api.get('/damage-entries/form-data', companyRequest()).then((r) => r.data.data),
     enabled: open && Boolean(targetCompanyId),
   });
+  const dashboardLoc = useDashboardBranch(formData?.locations);
 
   async function resolveBarcode(code) {
     const trimmed = code.trim();
@@ -82,7 +84,7 @@ function DamageFormModal({ open, onClose }) {
   const saveM = useMutation({
     mutationFn: () => api.post('/damage-entries', {
       product_id: form.product_id || null,
-      location_id: form.location_id || undefined,
+      location_id: form.location_id || dashboardLoc || undefined,
       product_batch_id: form.product_batch_id || null,
       qty: Number(form.qty) || 0,
       reason: form.reason === 'Other' ? (form.notes || 'Other') : form.reason,
@@ -178,9 +180,9 @@ function DamageFormModal({ open, onClose }) {
         <Field label="Quantity" required error={err('qty')}>
           <Input type="number" step="0.001" min="0" value={form.qty} onChange={set('qty')} />
         </Field>
-        {(formData?.locations?.length ?? 0) > 1 && (
+        {(formData?.locations?.length ?? 0) > 1 && !(dashboardLoc && (form.location_id || dashboardLoc) === dashboardLoc && !err('location_id')) && (
           <Field label="Stock was at" error={err('location_id')}>
-            <Select value={form.location_id || String(formData?.my_location_id ?? formData?.locations?.find((l) => l.is_default)?.id ?? '')} onChange={set('location_id')} className={selectCls}>
+            <Select value={form.location_id || dashboardLoc || String(formData?.my_location_id ?? formData?.locations?.find((l) => l.is_default)?.id ?? '')} onChange={set('location_id')} className={selectCls}>
               {formData.locations.map((l) => <option key={l.id} value={l.id}>{l.name} ({l.type === 'godown' ? 'Godown' : 'Branch'})</option>)}
             </Select>
           </Field>

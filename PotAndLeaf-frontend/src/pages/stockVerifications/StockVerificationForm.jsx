@@ -1,4 +1,5 @@
 import { MediaImg } from '../../components/media';
+import useDashboardBranch from '../../hooks/useDashboardBranch';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -57,9 +58,10 @@ export default function StockVerificationForm() {
   const locations = data?.locations ?? [];
   const multiLocation = locations.length > 1;
   const [locationId, setLocationId] = useState('');
+  const dashboardLoc = useDashboardBranch(locations);
   useEffect(() => {
     if (!multiLocation || locationId) return;
-    const pick = locations.find((l) => String(l.id) === String(data?.my_location_id)) ?? locations.find((l) => l.is_default) ?? locations[0];
+    const pick = locations.find((l) => String(l.id) === dashboardLoc) ?? locations.find((l) => String(l.id) === String(data?.my_location_id)) ?? locations.find((l) => l.is_default) ?? locations[0];
     setLocationId(String(pick.id));
   }, [multiLocation, data?.my_location_id]); // eslint-disable-line react-hooks/exhaustive-deps
   const baseProducts = data?.products ?? [];
@@ -182,7 +184,7 @@ export default function StockVerificationForm() {
           <Field label="Count date" required>
             <Input type="date" value={countDate} onChange={(e) => setCountDate(e.target.value)} />
           </Field>
-          {multiLocation && (
+          {multiLocation && !(dashboardLoc && locationId === dashboardLoc) && (
             <Field label="Branch / godown counted" required>
               <Select value={locationId} onChange={(e) => { setLocationId(e.target.value); setCounts({}); }} className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm focus:outline-none focus:ring-2 focus:ring-leaf/25">
                 {canCountWholeCompany && <option value="all">Whole company (all branches)</option>}

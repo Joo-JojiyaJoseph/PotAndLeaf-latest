@@ -75,7 +75,8 @@ export default function ReportsPage() {
   const [movementDays, setMovementDays] = useState(30);
   const [movementClass, setMovementClass] = useState('all');
 
-  const locationParam = locationId || undefined;
+  // The Dashboard's branch (if any) wins; otherwise the one picked here.
+  const locationParam = companyParams.location_id || locationId || undefined;
 
   const canHo = isSuperAdmin || can('reports.margin') || can('reports.profit') || can('products.view_cost') || can('*');
   const canRentalReports = isSuperAdmin || can('*') || (can('reports.view') && can('rental.view'));

@@ -37,6 +37,13 @@ export default function LocationFilter({ value, onChange, companyParams, classNa
     if (value && q.isSuccess && !rows.some((l) => String(l.id) === String(value))) onChange('');
   }, [value, q.isSuccess, q.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A branch picked on the Dashboard already filters every page (it arrives as location_id), so don't ask again.
+  const lockedByDashboard = Boolean(params.location_id);
+  useEffect(() => {
+    if (lockedByDashboard && value) onChange('');
+  }, [lockedByDashboard, value]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (lockedByDashboard) return null;
   if (rows.length < 2 && !isSuperAdmin) return null;
   if (rows.length === 0) return null;
   const label = (l) => `${many ? `${l.company} — ` : ''}${l.name} (${l.type === 'godown' ? 'Godown' : 'Branch'})${l.is_active === false ? ' · off' : ''}`;
