@@ -42,7 +42,7 @@ export default function LandscapeProjectsPage() {
   const [errors, setErrors] = useState({});
   const [pettyOpen, setPettyOpen] = useState(false);
   const [fundsOpen, setFundsOpen] = useState(false);
-  const [quick, setQuick] = useState(null);   // quick-add customer: { name, phone, error }
+  const [quickError, setQuickError] = useState('');   // why "Add to customer list" failed
 
   // HO sees the landscape branches of every company; customers come from the chosen branch's company.
   const [custCo, setCustCo] = useState('');
@@ -97,19 +97,19 @@ export default function LandscapeProjectsPage() {
     },
     onSuccess: (res) => {
       setStatus(''); setPage(1); setPlanFiles([]);
-      queryClient.invalidateQueries({ queryKey: ['landscape'] }); toast.success(res?.data?.message || 'Saved.'); setForm(null); setQuick(null);
+      queryClient.invalidateQueries({ queryKey: ['landscape'] }); toast.success(res?.data?.message || 'Saved.'); setForm(null); setQuickError('');
     },
     onError: (e) => { setErrors(e.response?.data?.errors ?? {}); toast.error(apiMessage(e, 'Could not save.')); },
   });
   const quickM = useMutation({
-    mutationFn: (q) => api.post('/customers', { name: q.name, phone: q.phone || null, type: 'retail', location_id: form?.location_id || null }, withCompany(custCo || activeCompany?.id)),
+    mutationFn: (q) => api.post('/customers', { name: q.name.trim(), phone: q.phone.trim() || null, type: 'retail', status: 'active', location_id: form?.location_id || null }, withCompany(custCo || activeCompany?.id)),
     onSuccess: async (res) => {
       const c = res?.data?.data;
       await queryClient.invalidateQueries({ queryKey: ['landscape-form'] });
       if (c) setForm((f) => ({ ...f, customer_id: c.id, customer_name: c.name, customer_phone: c.phone ?? '' }));
-      setQuick(null); toast.success('Customer added.');
+      setQuickError(''); toast.success('Customer added.');
     },
-    onError: (e) => setQuick((q) => ({ ...q, error: e.response?.data?.errors?.name?.[0] ?? e.response?.data?.errors?.phone?.[0] ?? apiMessage(e, 'Could not add the customer.') })),
+    onError: (e) => setQuickError(e.response?.data?.errors?.name?.[0] ?? e.response?.data?.errors?.phone?.[0] ?? apiMessage(e, 'Could not add the customer.')),
   });
   const delM = useMutation({
     mutationFn: (id) => api.delete(`/landscape/projects/${id}`),
@@ -126,7 +126,14 @@ export default function LandscapeProjectsPage() {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const pickCustomer = (e) => {
     const c = fd?.customers?.find((x) => x.id === e.target.value);
-    setForm((f) => ({ ...f, customer_id: e.target.value, customer_name: c?.name ?? f.customer_name, customer_phone: c?.phone ?? f.customer_phone }));
+    // A picked customer brings their own name and phone; "Not in the list" starts blank.
+    setForm((f) => ({ ...f, customer_id: e.target.value, customer_name: c?.name ?? '', customer_phone: c?.phone ?? '' }));
+  };
+  // "Quick add": start a customer who is not in the list yet.
+  const startQuickAdd = () => {
+    setQuickError('');
+    if (form.customer_id) setForm((f) => ({ ...f, customer_id: '', customer_name: '', customer_phone: '' }));
+    setTimeout(() => document.getElementById('project-customer-name')?.focus(), 0);
   };
   const err = (k) => errors[k]?.[0];
   const noDivision = fd && (fd.divisions?.length ?? 0) === 0;
@@ -223,7 +230,7 @@ export default function LandscapeProjectsPage() {
                       </td>
                       <td className="px-4 py-3"><div className="font-medium">{p.customer_name || '—'}</div><div className="text-xs text-muted">{p.customer_phone || ''}</div></td>
                       <td className="tnum px-4 py-3 text-right font-semibold">{formatCurrency(p.quoted_amount)}</td>
-                      <td className="px-4 py-3"><Badge tone={STATUS_TONE[p.status] ?? 'default'}>{STATUS_LABEL[p.status] ?? p.status}</Badge></td>
+                      <td className="px-4 py-3"><Badge tone={p.rejected ? 'blocked' : STATUS_TONE[p.status] ?? 'default'}>{p.rejected ? 'Rejected' : STATUS_LABEL[p.status] ?? p.status}</Badge></td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-1">
                           {can('landscape.manage') && <button type="button" onClick={() => openEdit(p)} className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-ink" aria-label="Edit"><PencilSquareIcon className="size-4" /></button>}
@@ -265,23 +272,27 @@ export default function LandscapeProjectsPage() {
             <Field label="Service" required error={err('service_type')}>
               <Select value={form.service_type} onChange={set('service_type')}>{(fd?.services ?? []).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</Select>
             </Field>
-            <Field label="Customer (optional)">
-              <Select value={form.customer_id} onChange={pickCustomer}><option value="">Not in the customer list</option>{(fd?.customers ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
-              {!quick && can('customers.create') && <button type="button" className="mt-1 text-xs font-medium text-leaf hover:underline" onClick={() => setQuick({ name: form.customer_name || '', phone: form.customer_phone || '', error: '' })}>+ Quick add customer</button>}
-            </Field>
-            {quick && (
-              <div className="col-span-full rounded-xl border border-leaf/30 bg-leaf-soft/40 p-3 sm:col-span-2">
-                <div className="mb-2 text-xs font-semibold text-leaf">Quick add customer <span className="font-normal text-muted">(saved to the customer list of this landscape branch)</span></div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <Input placeholder="Customer name" value={quick.name} onChange={(e) => setQuick({ ...quick, name: e.target.value, error: '' })} />
-                  <Input placeholder="Phone" value={quick.phone} onChange={(e) => setQuick({ ...quick, phone: e.target.value, error: '' })} />
+            <Field label="Customer (optional)" className="sm:col-span-2">
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <Select value={form.customer_id} onChange={(e) => { setQuickError(''); pickCustomer(e); }}><option value="">Not in the customer list</option>{(fd?.customers ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
                 </div>
-                {quick.error && <div className="mt-1 text-xs text-danger">{quick.error}</div>}
-                <div className="mt-2 flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setQuick(null)}>Cancel</Button><Button size="sm" disabled={quickM.isPending || !quick.name.trim()} onClick={() => quickM.mutate(quick)}>Add customer</Button></div>
+                {can('customers.create') && <Button type="button" variant="outline" size="sm" className="h-10 shrink-0 rounded-[12px]" onClick={startQuickAdd}><PlusIcon className="size-4" /> Quick add</Button>}
               </div>
+            </Field>
+            {/* Only for someone not in the list: type the details here, and save them to the customer list if wanted. */}
+            {(!form.customer_id || err('customer_name') || err('customer_phone')) && (
+            <div className="grid grid-cols-1 gap-4 rounded-xl border border-leaf/30 bg-leaf-soft/40 p-3 sm:col-span-2 sm:grid-cols-2">
+              <Field label="Customer name" error={err('customer_name')}><Input id="project-customer-name" value={form.customer_name} onChange={(e) => { setQuickError(''); set('customer_name')(e); }} /></Field>
+              <Field label="Phone" error={err('customer_phone')}><Input value={form.customer_phone} onChange={(e) => { setQuickError(''); set('customer_phone')(e); }} /></Field>
+              {!form.customer_id && can('customers.create') && (
+                <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
+                  <span className={classNames('text-xs', quickError ? 'text-danger' : 'text-muted')}>{quickError || 'Save this person to the customer list of this landscape branch.'}</span>
+                  <Button type="button" size="sm" disabled={quickM.isPending || !form.customer_name.trim()} onClick={() => quickM.mutate({ name: form.customer_name, phone: form.customer_phone })}>{quickM.isPending ? 'Adding…' : 'Add to customer list'}</Button>
+                </div>
+              )}
+            </div>
             )}
-            <Field label="Customer name" error={err('customer_name')}><Input value={form.customer_name} onChange={set('customer_name')} /></Field>
-            <Field label="Phone" error={err('customer_phone')}><Input value={form.customer_phone} onChange={set('customer_phone')} /></Field>
             <AreaField label="Site area" error={err('site_area_sqft')} sqft={form.site_area_sqft} onChange={(v) => setForm((x) => ({ ...x, site_area_sqft: v }))} />
             <Field label="Site address" error={err('site_address')} className="sm:col-span-2"><Input value={form.site_address} onChange={set('site_address')} /></Field>
             <Field label="How did the enquiry come? (lead source)" error={err('lead_source')}>

@@ -183,10 +183,11 @@ it('issues plants to a project from a branch, charges the cost to it, and takes 
     $ret->assertCreated();
     $mv = collect($ret->json('data.movements'))->firstWhere('type', 'return');
     expect($mv['movement_no'])->toBe('LRV-0001');
-    // a super admin may approve, so it was approved at once: stock back, value off the customer's bill
+    // a super admin may approve, so it was approved at once: stock back. The quotation had 0 roses, so
+    // these were never billed and nothing comes off the bill.
     expect($mv['status'])->toBe('done')->and((float) $this->rose->fresh()->current_stock)->toBe(35.0)
-        ->and($ret->json('data.report.contract_value'))->toBe($before - 400)   // 5 × ₹80 billed rate
-        ->and($ret->json('data.report.returns_value'))->toBe(400)
+        ->and($ret->json('data.report.contract_value'))->toBe($before)
+        ->and($ret->json('data.report.returns_value'))->toBe(0)
         ->and($ret->json('data.report.expenses'))->toBe(450);                // cost 600 − 5 × 30 back
 });
 

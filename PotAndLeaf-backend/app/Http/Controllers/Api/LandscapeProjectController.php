@@ -232,6 +232,9 @@ class LandscapeProjectController extends Controller
             'quoted_amount' => (float) $p->quoted_amount, 'advance_received' => (float) $p->advance_received,
             'balance' => round((float) $p->quoted_amount - (float) $p->advance_received, 2),
             'status' => $p->status, 'notes' => $p->notes,
+            // The client said no to the latest quotation and nothing has replaced it.
+            'rejected' => ! $p->approved_estimate_id
+                && \App\Models\LandscapeEstimate::where('project_id', $p->id)->where('status', '!=', 'superseded')->orderByDesc('revision')->value('status') === 'rejected',
             'lead_source' => $p->lead_source, 'plan_type' => $p->plan_type ?: 'none', 'requirements' => $p->requirements, 'items_needed' => $p->items_needed,
             'plan_files' => array_values($p->plan_files ?? []),
         ];

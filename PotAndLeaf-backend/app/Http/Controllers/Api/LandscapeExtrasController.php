@@ -586,7 +586,7 @@ class LandscapeExtrasController extends Controller
         $msg = 'Return sent for the sales manager\'s approval.';
         if ($request->user()->hasPermission('landscape.approve_return', $landscapeProject->company_id)) {
             $this->applyReturn($request, $landscapeProject, $m);
-            $msg = 'Return approved and the plants are back in stock. The value is deducted from what the customer owes.';
+            $msg = 'Return approved and the plants are back in stock. Only quoted (billed) plants are deducted from what the customer owes.';
         }
 
         return $this->respond($request, $landscapeProject, $msg, true);
@@ -602,7 +602,7 @@ class LandscapeExtrasController extends Controller
         }
         $this->applyReturn($request, $project, $landscapePlantMovement);
 
-        return $this->respond($request, $project, 'Return approved. The plants are back in stock and the value is deducted from what the customer owes.');
+        return $this->respond($request, $project, 'Return approved and the plants are back in stock. Only quoted (billed) plants are deducted from what the customer owes.');
     }
 
     public function rejectReturn(Request $request, LandscapePlantMovement $landscapePlantMovement): JsonResponse

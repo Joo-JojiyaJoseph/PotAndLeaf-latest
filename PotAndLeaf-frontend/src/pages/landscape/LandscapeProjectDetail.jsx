@@ -83,6 +83,8 @@ export default function LandscapeProjectDetail() {
   const go = (t) => { setTab(t); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const closed = ['completed', 'cancelled'].includes(p.status);
   const ctx = { company: d.company, project: p, estimate: approved ?? d.estimates?.[0] };
+  // The client said no and no newer quotation replaced it: show only that.
+  const rejected = !p.approved_estimate_id && live?.status === 'rejected';
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
@@ -98,11 +100,12 @@ export default function LandscapeProjectDetail() {
               <p className="truncate text-xs text-faint">{p.project_no} · {p.service}{p.customer_phone ? ` · ${p.customer_phone}` : ''}</p>
             </div>
           </div>
-          <Badge tone={STATUS_TONE[p.status] ?? 'default'}>{STATUS_LABEL[p.status] ?? p.status}</Badge>
+          <Badge tone={rejected ? 'blocked' : STATUS_TONE[p.status] ?? 'default'}>{rejected ? 'Rejected' : STATUS_LABEL[p.status] ?? p.status}</Badge>
         </div>
-        <Kpis d={d} live={live} />
+        {!rejected && <Kpis d={d} live={live} />}
       </div>
 
+      {rejected ? <RejectedCard d={d} estimate={live} put={put} fail={fail} /> : <>
       <Card className="p-1.5">
         <div className="flex gap-1 overflow-x-auto">
           {TABS.map(([k, l]) => {
@@ -165,12 +168,63 @@ export default function LandscapeProjectDetail() {
           <SignCard d={d} put={put} fail={fail} />
           {p.status === 'completed' && <FinalBill d={d} ctx={ctx} />}
           {['approved', 'in_progress'].includes(p.status) && <ProjectDayPanel projectId={p.id} />}
+          <PlantCheck rows={d.plant_check ?? []} />
           <DailyTab finishOpen={finishOpen} setFinishOpen={setFinishOpen} d={d} onDelete={(e) => delEntryM.mutate(e.id)} onComplete={(note, bill, details) => completeM.mutate({ note, bill, details })} put={put} fail={fail} ctx={ctx} />
         </div>
       )}
       {tab === 'payments' && <div className="grid items-start gap-4 xl:grid-cols-3"><div className="xl:col-span-2"><PaymentsCard d={d} put={put} fail={fail} ctx={ctx} /></div><PaySummary d={d} live={live} /></div>}
       {tab === 'report' && <ReportTab d={d} id={id} put={put} fail={fail} ctx={ctx} onDeleteCom={(c) => delComM.mutate(c.id)} onPay={(c) => payComM.mutate(c.id)} />}
+      </>}
     </div>
+  );
+}
+
+/** All that a rejected project shows. A new revision reopens it. */
+function RejectedCard({ d, estimate, put, fail }) {
+  const reviseM = useMutation({ mutationFn: () => api.post(`/landscape/estimates/${estimate.id}/revise`), onSuccess: put, onError: fail });
+  return (
+    <Card className="border-danger/40 p-6">
+      <div className="text-lg font-semibold text-danger">Rejected by the client</div>
+      <p className="mt-1 text-sm text-muted">Quotation {estimate.estimate_no}{estimate.revision > 1 ? ` · revision ${estimate.revision}` : ''} · {formatCurrency(estimate.total)}{estimate.rejected_at ? ` · rejected on ${formatDate(estimate.rejected_at)}` : ''}</p>
+      <p className="mt-3 text-sm"><span className="text-muted">Reason: </span>{estimate.reject_reason || 'Not given'}</p>
+      {d.can.manage && d.project.status !== 'cancelled' && <Button size="sm" variant="outline" className="mt-4" disabled={reviseM.isPending} onClick={() => reviseM.mutate()}>Make a new revision</Button>}
+    </Card>
+  );
+}
+
+/** Quoted quantity against the plants really taken, plant by plant. */
+function PlantCheck({ rows }) {
+  if (!rows.length) return null;
+  const n = (v) => Number(v).toLocaleString('en-IN');
+  const status = (r) => {
+    if (r.difference > 0) return ['warning', `${n(r.difference)} more than quoted`];
+    if (r.difference < 0) return ['info', `${n(-r.difference)} less than quoted`];
+    return ['active', 'Matches'];
+  };
+  return (
+    <Card className="overflow-hidden">
+      <div className="px-4 py-3">
+        <div className="text-sm font-semibold">Plant check: quoted and actually taken</div>
+        <p className="text-xs text-muted">Taken = issued − returned. Extra plants are not added to the bill by themselves; record a change for that.</p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="border-y border-line bg-[#FAFCF4] text-left text-xs text-muted">{['Plant', 'Quoted', 'Issued', 'Returned', 'Taken', 'Check'].map((h) => <th key={h} className="px-4 py-2">{h}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.name} className="border-b border-line/60 last:border-0">
+                <td className="px-4 py-2 font-medium">{r.name}</td>
+                <td className="tnum px-4 py-2">{n(r.quoted)}</td>
+                <td className="tnum px-4 py-2">{n(r.issued)}</td>
+                <td className="tnum px-4 py-2">{n(r.returned)}{r.pending > 0 ? <span className="block text-xs text-muted">{n(r.pending)} waiting</span> : null}</td>
+                <td className="tnum px-4 py-2 font-semibold">{n(r.net)}</td>
+                <td className="px-4 py-2"><Badge tone={status(r)[0]}>{status(r)[1]}</Badge></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }
 

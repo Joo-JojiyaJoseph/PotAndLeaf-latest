@@ -568,6 +568,7 @@ class LandscapeWorkController extends Controller
             'movements' => LandscapePlantMovement::where('project_id', $p->id)->orderByDesc('moved_on')->orderByDesc('created_at')->get()->map(fn ($x) => $this->movementRow($x))->values(),
             'petty_cash' => \App\Models\LandscapePettyCash::where('company_id', $companyId)->where('project_id', $p->id)->orderByDesc('given_on')->get()->map(fn ($x) => app(LandscapeExtrasController::class)->pettyRow($x))->values(),
             'branches' => \App\Models\Location::forCompany($companyId)->where('is_active', true)->orderBy('name')->get(['id', 'name'])->map(fn ($l) => ['id' => $l->id, 'name' => $l->name])->values(),
+            'plant_check' => $this->plantCheck($p)['rows'],
             'can'      => ['manage' => $request->user()->hasPermission('landscape.manage', $companyId), 'finance' => $finance, 'approve_return' => $request->user()->hasPermission('landscape.approve_return', $companyId)],
             'staff'    => User::query()->companyMembers($companyId, 'active')->orderBy('name')->get()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
         ];
@@ -592,7 +593,7 @@ class LandscapeWorkController extends Controller
 
         $original = $approved ? (float) $approved->total : 0.0;
         $changesTotal = round((float) $p->changes()->sum('price_effect'), 2);
-        $returnsValue = round((float) LandscapePlantMovement::where('project_id', $p->id)->where('type', 'return')->where('status', 'done')->sum('amount'), 2);
+        $returnsValue = $this->plantCheck($p)['returns_value'];
         $paymentsTotal = round((float) LandscapePayment::where('project_id', $p->id)->where('status', 'received')->sum('amount'), 2);
         $extra = (float) $p->extra_amount;
         $finalDiscount = (float) $p->final_discount;
@@ -633,6 +634,21 @@ class LandscapeWorkController extends Controller
             'commission' => $commissionTotal, 'profit_after_commission' => round($profit - $commissionTotal, 2),
             'days' => $days, 'work_days' => $days->count(),
         ];
+    }
+
+    /** Quoted against actually taken, plant by plant. */
+    private function plantCheck(LandscapeProject $p): array
+    {
+        $approved = $p->approved_estimate_id ? LandscapeEstimate::with('items')->find($p->approved_estimate_id) : null;
+        // Plants, plus any other line that is a stock product.
+        $lines = ($approved?->items ?? collect())->filter(fn ($i) => $i->kind === 'plant' || $i->product_id !== null)
+            ->map(fn ($i) => ['product_id' => $i->product_id, 'name' => $i->name, 'qty' => $i->qty]);
+        $changes = $p->changes()->where('kind', 'plant')->orderBy('created_at')->orderBy('id')->get()
+            ->map(fn ($c) => ['name' => $c->item_name, 'qty' => $c->new_number]);
+        $moves = LandscapePlantMovement::where('project_id', $p->id)->orderBy('created_at')->get()
+            ->map(fn ($m) => ['type' => $m->type, 'status' => $m->status, 'product_id' => $m->product_id, 'name' => $m->product_name, 'qty' => $m->qty, 'amount' => $m->amount]);
+
+        return \App\Support\Landscape\PlantReconciliation::build($lines, $changes, $moves);
     }
 
     /** @param array<string, mixed> $r report or ['profit'=>…, 'value'=>…] */
